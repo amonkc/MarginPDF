@@ -59,8 +59,7 @@ const ANNOT_Z = 1e7, WATERMARK_Z = -1;
 const SNAP_PX = 5;
 
 /**
- * Object selection for the Select tool: selects annotations, pictures and added text (click, Shift/Ctrl-click,
- * marquee), moves and resizes them with snapping guides, and provides align/distribute/match size, stacking
+ * Object selection for the Select tool: selects annotations and pictures (click, Shift/Ctrl-click, marquee), moves and resizes them with snapping guides, and provides align/distribute/match size, stacking
  * order, image rotate/flip/crop/replace, delete, duplicate and clipboard data. The Form field and Link tools use
  * it to move and resize their fields and links, and the Text tool to drag lines of text (`press`).
  *
@@ -87,14 +86,15 @@ class Arrange {
     this.v = viewer;
   }
   /**
-   * Whether the current tool works on `item`: Select on annotations (not fields or links), pictures and added
-   * text; Form field on fields; Link on links; Text on text. Other tools (and code acting on an annotation
+   * Whether the current tool works on `item`: Select on annotations (not fields or links) and pictures; Form
+   * field on fields; Link on links; Text on all text. Other tools (and code acting on an annotation
    * directly) see everything.
    */
   inScope(item: ArrangeItem): boolean {
     switch (this.app.tool) {
       case "select":
-        return item.kind === "annot" ? item.label !== "Link" && item.label !== "Form field" : item.kind !== "line";
+        // Text, the page's own or added, belongs to the Text tool (double-click in Select switches to it).
+        return item.kind === "annot" ? item.label !== "Link" && item.label !== "Form field" : item.kind === "image";
       case "form":
         return item.label === "Form field";
       case "link":

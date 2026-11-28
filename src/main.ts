@@ -3421,7 +3421,7 @@ async function main(): Promise<void> {
     await saveFile(makeZip(files), `${base}-images.zip`, "application/zip");
     toast(`Saved ${files.length} images in ${base}-images.zip`, "ok", 4e3);
   }
-  /** Right-click menu for the Select tool's selection of pictures, added text or several objects. */
+  /** Right-click menu for the Select tool's selection of pictures or several objects. */
   async function arrangeMenu(clientX: number, clientY: number, anchor?: HTMLElement): Promise<void> {
     const clip = await getObjClip();
     const items = arrange.selected();

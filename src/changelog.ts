@@ -10,6 +10,11 @@ export interface ChangelogEntry {
 /** Release history shown by the version button, newest first. */
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.48.0",
+    date: "2026-11-28",
+    notes: ["All text now works the same way: the Text tool (T) edits and moves it, whether it was in the PDF or added in Margin. Select is for annotations and pictures; double-click any text with Select to edit it."],
+  },
+  {
     version: "2.47.0",
     date: "2026-11-26",
     notes: [
@@ -603,6 +608,6 @@ const CHANGELOG: ChangelogEntry[] = [
   },
 ];
 /** Current app version (matches the newest CHANGELOG entry). */
-const VERSION = "2.47.0";
+const VERSION = "2.48.0";
 
 export { CHANGELOG, VERSION };

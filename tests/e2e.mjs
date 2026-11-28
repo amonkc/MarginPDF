@@ -183,15 +183,17 @@ await page.locator('.modal .btn.primary').click(); await page.waitForTimeout(500
 log('print empty range message', await page.locator('#toast').innerText());
 await page.keyboard.press('Escape'); await M(() => document.querySelector('.modal-host:not([hidden]) .modal-scrim')?.click()); await page.waitForTimeout(300);
 
-// K. Select picks what's in front: an image placed over added text, then Alt-click for the text behind
+// K. Select picks what's in front: a small picture placed over a big one, then Alt-click for the one behind
 const over = await M(async () => {
-  const { app, viewer, arrange } = window.__margin; const pv = viewer.views[0];
-  const text = arrange.allItems(pv).filter((it) => it.kind === 'block').sort((x, y) => y.bounds.t - x.bounds.t)[0]; const b = text.bounds;
-  await app.mutate('img', { pages: [0] }, () => app.doc.addImage(0, [b.r - b.l + 40, 0, 0, b.t - b.b + 40, b.l - 20, b.b - 20], { rgba: new Uint8ClampedArray(4 * 4).fill(200), w: 2, h: 2 }));
+  const { app, viewer } = window.__margin; const pv = viewer.views[0], b = { l: 300, r: 340, b: 600, t: 630 };
+  await app.mutate('img', { pages: [0] }, () => {
+    app.doc.addImage(0, [200, 0, 0, 120, 220, 555], { rgba: new Uint8ClampedArray(4 * 4).fill(120), w: 2, h: 2 });
+    app.doc.addImage(0, [b.r - b.l, 0, 0, b.t - b.b, b.l, b.b], { rgba: new Uint8ClampedArray(4 * 4).fill(200), w: 2, h: 2 });
+  });
   app.setTool('select'); pv.ov.scrollIntoView({ block: 'start' }); await new Promise((r) => setTimeout(r, 400));
   const bx = pv.tf.box(b), o = pv.ov.getBoundingClientRect(); return { x: o.x + bx.x + bx.w / 2, y: o.y + bx.y + bx.h / 2 };
 });
-const picked = () => M(() => window.__margin.arrange.selected().map((it) => it.label).join());
+const picked = () => M(() => window.__margin.arrange.selected().map((it) => it.label + ' ' + Math.round(it.bounds.r - it.bounds.l)).join());
 await page.mouse.click(over.x, over.y); await page.waitForTimeout(300); const front = await picked();
 await page.keyboard.down('Alt'); await page.mouse.click(over.x, over.y); await page.keyboard.up('Alt'); await page.waitForTimeout(300);
 log('click picks front, alt-click behind', [front, await picked()]);

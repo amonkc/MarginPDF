@@ -16,7 +16,7 @@ Margin is a browser PDF editor (PDFium-wasm + HarfBuzz, Vite + TypeScript) deliv
   (`REWORD`) when tools change. Edit the script, not the PDF.
 - `src/ui/` — viewer, tools (`interact.ts`, `arrange.ts`, `crop.ts`, `textbox.ts`, `links.ts`, `forms.ts`),
   panels, dialogs, context menu, clipboard.
-- Select tool = `arrange.ts` (`Arrange`): selects/moves/resizes annotations, pictures and added text. Items are
+- Select tool = `arrange.ts` (`Arrange`): selects/moves/resizes annotations and pictures (never text). Items are
   scoped per tool (`inScope`): Form field and Link tools move their fields/links with it (`press`), the Text tool
   (`edittext`: edit, drag, or click empty space for new text) drags lines. `app.selectedAnnot` is a view of its selection (`app.annotSelection`), not separate state.
   Tools in `PLACES_ONCE` (main.ts) hand over to Select after placing (`interact.selectAfterPlacing`) unless

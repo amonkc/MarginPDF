@@ -302,8 +302,8 @@ class Interact {
     ov.addEventListener("pointercancel", onUp);
   }
   /**
-   * Double-click with Select: on a text box or added text, edit its text; on another annotation, open its
-   * comment; on the page's own text, switch to the Text tool and edit that text. Returns false when there is
+   * Double-click with Select: on a text box, edit its text; on another annotation, open its comment; on any
+   * other text, switch to the Text tool and edit that text. Returns false when there is
    * nothing to edit (the press then works as a single click).
    */
   dbl(e: PointerEvent): boolean {
@@ -317,7 +317,7 @@ class Interact {
       return true;
     }
     if (hit?.kind === "image") return false;
-    const at = this.v.toPage(pv, e), runs = groupTextRuns(this.v.textsOf(pv)), run = hit?.kind === "block" ? runs.find((r) => r.block && r.objs[0].margin?.id === hit.block) : runs.filter((r) => !r.block && at.x >= r.bounds.l - 2 && at.x <= r.bounds.r + 2 && at.y >= r.bounds.b - 2 && at.y <= r.bounds.t + 2).sort((a, b) => (a.bounds.r - a.bounds.l) * (a.bounds.t - a.bounds.b) - (b.bounds.r - b.bounds.l) * (b.bounds.t - b.bounds.b))[0];
+    const at = this.v.toPage(pv, e), run = groupTextRuns(this.v.textsOf(pv)).filter((r) => at.x >= r.bounds.l - 2 && at.x <= r.bounds.r + 2 && at.y >= r.bounds.b - 2 && at.y <= r.bounds.t + 2).sort((a, b) => (a.bounds.r - a.bounds.l) * (a.bounds.t - a.bounds.b) - (b.bounds.r - b.bounds.l) * (b.bounds.t - b.bounds.b))[0];
     if (!run) return false;
     e.preventDefault();
     this.app.setTool("edittext");
