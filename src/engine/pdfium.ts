@@ -2469,7 +2469,21 @@ Q`);
       const annot = P.FPDFPage_GetAnnot(page, annotIndex);
       try {
         const subtype = P.FPDFAnnot_GetSubtype(annot);
-        if (([ANNOT.HIGHLIGHT, ANNOT.UNDERLINE, ANNOT.STRIKEOUT, ANNOT.SQUIGGLY, ANNOT.REDACT] as number[]).includes(subtype)) return false;
+        if (([ANNOT.HIGHLIGHT, ANNOT.UNDERLINE, ANNOT.STRIKEOUT, ANNOT.SQUIGGLY, ANNOT.REDACT] as number[]).includes(subtype)) {
+          // Markup and redaction marks (moved along with their text): shift each quad and the rectangle.
+          const quads = P.FPDFAnnot_CountAttachmentPoints(annot);
+          for (let q = 0; q < quads; q++) lib.tmp((alloc) => {
+            const buf = alloc(32);
+            if (!P.FPDFAnnot_GetAttachmentPoints(annot, q, buf)) return;
+            const v = lib.readFloats(buf, 8).map((n: number, i: number) => n + (i % 2 ? dy : dx)), moved = lib.floats(v);
+            P.FPDFAnnot_SetAttachmentPoints(annot, q, moved);
+            lib.free(moved);
+          });
+          const r = annotRect(lib, annot);
+          setAnnotRect(lib, annot, { l: r.l + dx, r: r.r + dx, t: r.t + dy, b: r.b + dy });
+          if (subtype !== ANNOT.REDACT) P.EPDFAnnot_GenerateAppearance(annot);
+          return true;
+        }
         if (subtype === ANNOT.LINE) {
           const pts = this.readLine(annot);
           if (!pts) return false;

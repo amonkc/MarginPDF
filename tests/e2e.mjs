@@ -737,5 +737,27 @@ log('more button toggles its menu', toggles);
   await c.close();
 }
 
+// AH. highlights, underlines and links on text move with the text (Text tool drag)
+{
+  const c = await b.newContext({ viewport: { width: 1280, height: 900 } }); const pg = await c.newPage();
+  pg.on('pageerror', (e) => errors.push('riders: ' + e.message));
+  await pg.goto(url); await pg.waitForSelector('#boot', { state: 'detached', timeout: 90000 }); await pg.waitForTimeout(400);
+  const E = (f, a) => pg.evaluate(f, a);
+  await E(async () => { const { app } = window.__margin; const r = app.doc.search('Highlights, notes and drawings')[0].rects[0]; await app.mutate('x', { pages: [0] }, () => { app.doc.addLink(0, r, { uri: 'https://example.com' }); app.doc.addMarkup(0, 10, [r], [0, 0, 255, 255], 'me'); }); });
+  await pg.keyboard.press('t'); await pg.waitForTimeout(300);
+  const pos = (q) => E((q) => { const { app, viewer } = window.__margin; const r = app.doc.search(q)[0].rects[0]; const pv = viewer.views[0]; const bx = pv.tf.box(r); const o = pv.ov.getBoundingClientRect(); return { x: o.x + bx.x + 8, y: o.y + bx.y + bx.h / 2, r }; }, q);
+  const state = () => E(() => { const d = window.__margin.app.doc; return { hl: d.annots(0).find((a) => a.subtype === 9).rect, ul: d.annots(0).find((a) => a.subtype === 10).rect, link: d.links(0).at(-1).rect }; });
+  const out = [];
+  for (const q of ['quick brown fox', 'Highlights, notes and drawings']) {
+    const a = await pos(q), s0 = await state();
+    await pg.mouse.move(a.x, a.y); await pg.mouse.down(); await pg.mouse.move(a.x + 40, a.y + 50, { steps: 8 }); await pg.mouse.up(); await pg.waitForTimeout(900);
+    const a1 = (await pos(q)).r, s1 = await state(), moved = (dx, dy) => Math.abs(dx) > 20 && Math.abs(dy) > 20;
+    const d = (k) => moved(s1[k].l - s0[k].l, s1[k].t - s0[k].t);
+    out.push([q, moved(a1.l - a.r.l, a1.t - a.r.t), d('hl'), d('ul'), d('link')].join());
+  }
+  log('marks move with text', out);
+  await c.close();
+}
+
 log('errors', errors);
 await b.close();

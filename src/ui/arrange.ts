@@ -695,7 +695,13 @@ class Arrange {
       this.onFreeText(page, item.annot!, (d) => ({ ...d, box: box }), label);
       return;
     }
+    // Highlights, underlines, strikeouts, links and redaction marks lying on moved text go with it.
+    const riders = item.kind === "line" || item.kind === "block" ? this.ridersOf(pv, item.bounds) : [];
     this.app.mutate(label, { pages: [page] }, () => {
+      if (riders.length) {
+        const c0 = pv.inv.apply(from.x + from.w / 2, from.y + from.h / 2), c1 = pv.inv.apply(to.x + to.w / 2, to.y + to.h / 2);
+        for (const annot of riders) doc.moveAnnot(page, annot, c1[0] - c0[0], c1[1] - c0[1]);
+      }
       if (item.kind === "annot") {
         if (resized) {
           const c = [pv.inv.apply(to.x, to.y), pv.inv.apply(to.x + to.w, to.y + to.h)];
@@ -707,6 +713,16 @@ class Arrange {
       } else if (item.kind === "block") doc.transformBlock(page, item.block!, matrix, item.uniform ? sx : 1);
       else doc.transformObjects(page, item.objs, matrix);
     }).catch((err) => toast(err.message, "err"));
+  }
+  /** Markup, links and redaction marks lying (mostly) on the text in `bounds`, which move along with it. */
+  ridersOf(pv: PageView, bounds: Rect): number[] {
+    const inside = (r: Rect) => {
+      const w = Math.min(r.r, bounds.r + 2) - Math.max(r.l, bounds.l - 2), hgt = Math.min(r.t, bounds.t + 2) - Math.max(r.b, bounds.b - 2);
+      return w > 0 && hgt > 0 && (w * hgt) / Math.max(1e-6, (r.r - r.l) * (r.t - r.b)) > 0.7;
+    };
+    const marks = (this.v.annotsOf(pv) as AnnotInfo[]).filter((a) => (isTextMarkup(a.subtype) || a.subtype === ANNOT.REDACT) && inside(a.rect)).map((a) => a.index);
+    const links = (this.app.doc.links(pv.index) as { index: number; rect: Rect }[]).filter((l) => inside(l.rect)).map((l) => l.index);
+    return [...marks, ...links];
   }
   /** Arrow keys: moves the selection by (dx, dy) points. Returns false when nothing is selected. */
   nudge(dx: number, dy: number): boolean {
