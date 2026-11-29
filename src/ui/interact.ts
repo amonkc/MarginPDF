@@ -154,6 +154,8 @@ class Interact {
         const box = pv.tf.box(run.bounds);
         pv.ov.append(h("div", { class: "tbox" + (run.block ? " block" : ""), "data-obj": String(run.objs[0].index), title: "Click to edit", style: { left: box.x - 2 + "px", top: box.y - 2 + "px", width: box.w + 4 + "px", height: box.h + 4 + "px" } }));
       }
+      // Text picked up with a tap (touch screens): its frame, which a finger drags.
+      this.arrange?.overlay(pv, false);
     }
   }
   /** Live HTML controls over the page's form fields (Select tool): text inputs, toggles, selects, "Sign here". */
@@ -739,15 +741,43 @@ class Interact {
    */
   /** Text tool: on text, a click edits it and a drag moves it; on an empty spot, a click (or drag) starts new text. */
   editTextDown(e: PointerEvent, pv: PageView): void {
-    const boxEl = (e.target as HTMLElement).closest<HTMLElement>(".tbox");
+    const target = e.target as HTMLElement, arrange = this.arrange, runs = groupTextRuns(this.v.textsOf(pv));
+    const keyOf = (run: (typeof runs)[number]) => (run.block ? "b" + run.objs[0].margin!.id : "l" + run.objs[0].index);
+    // The frame of text picked up with a tap: a drag moves it (a finger can, as the frame doesn't scroll the page);
+    // its handles resize it; a tap edits it.
+    const frame = target.closest<HTMLElement>(".oframe[data-k]");
+    if (frame && arrange) {
+      if (arrange.onHandle(target)) return arrange.down(e, pv);
+      const run = runs.find((r) => keyOf(r) === frame.dataset.k);
+      if (run) return arrange.press(e, pv, frame.dataset.k!, () => this.editRun(pv, run.objs[0].index));
+    }
+    const boxEl = target.closest<HTMLElement>(".tbox");
+    // (A finger on other text may be scrolling: the picked-up text stays until a tap.)
+    if (arrange?.sel && !(boxEl && e.pointerType === "touch")) arrange.clear();
     if (!boxEl) return this.addTextDown(e, pv);
     e.preventDefault();
-    const objIndex = +boxEl.dataset.obj!, run = groupTextRuns(this.v.textsOf(pv)).find((r) => r.objs[0].index === objIndex);
+    const objIndex = +boxEl.dataset.obj!, run = runs.find((r) => r.objs[0].index === objIndex);
     if (!run) return;
-    // Drag to move the text; click to edit it.
-    const key = run.block ? "b" + run.objs[0].margin!.id : "l" + objIndex;
-    if (this.arrange) this.arrange.press(e, pv, key, () => this.editRun(pv, objIndex), false);
-    else this.editRun(pv, objIndex);
+    if (!arrange) return this.editRun(pv, objIndex);
+    // On a touch screen a finger on text scrolls the page, so a tap picks the text up (its frame can then be
+    // dragged) and a second tap edits it. With a mouse or pen: drag to move, click to edit.
+    if (e.pointerType === "touch") {
+      const ov = pv.ov, x = e.clientX, y = e.clientY, key = keyOf(run);
+      const done = (ev: PointerEvent) => {
+        ov.removeEventListener("pointerup", done);
+        ov.removeEventListener("pointercancel", done);
+        // A cancelled pointer (the page scrolled) or a moved finger is not a tap.
+        if (ev.type === "pointercancel" || Math.hypot(ev.clientX - x, ev.clientY - y) > 8) return;
+        arrange.sel = { page: pv.index, key };
+        arrange.extra = [];
+        arrange.refresh();
+        arrange.onChange();
+      };
+      ov.addEventListener("pointerup", done);
+      ov.addEventListener("pointercancel", done);
+      return;
+    }
+    arrange.press(e, pv, keyOf(run), () => this.editRun(pv, objIndex), false);
   }
   /** Opens the editor on the text run starting with page object `objIndex` (a paragraph, a line or added text). */
   editRun(pv: PageView, objIndex: number): void {

@@ -974,10 +974,10 @@ class Arrange {
     });
     return true;
   }
-  /** Redraws the overlays of the tools that show a selection (Select, Form field, Link). */
+  /** Redraws the overlays of the tools that show a selection (Select, Form field, Link, Text). */
   refresh(): void {
     for (const pv of this.v.views) {
-      if (/^(select|form|link)$/.test(pv.ov.dataset.tool || "") && pv.visible) this.v.overlayOf(pv);
+      if (/^(select|form|link|edittext)$/.test(pv.ov.dataset.tool || "") && pv.visible) this.v.overlayOf(pv);
     }
   }
 }

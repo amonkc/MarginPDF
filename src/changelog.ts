@@ -10,6 +10,11 @@ export interface ChangelogEntry {
 /** Release history shown by the version button, newest first. */
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.49.1",
+    date: "2026-11-29",
+    notes: ["Fixed: on phones and tablets, dragging text with the Text tool moved it a little and then scrolled the page instead. Now a finger on text scrolls as usual; tap the text to pick it up, drag its frame to move it, and tap it again to edit."],
+  },
+  {
     version: "2.49.0",
     date: "2026-11-29",
     notes: ["Select text to copy it: with Select (V), drag across the page’s text (the pointer becomes an I-beam over it), then press Ctrl+C, or use the buttons or right-click to copy, highlight, underline or strike it out. A click on a highlight still selects the highlight; a drag across it selects its text."],
@@ -613,6 +618,6 @@ const CHANGELOG: ChangelogEntry[] = [
   },
 ];
 /** Current app version (matches the newest CHANGELOG entry). */
-const VERSION = "2.49.0";
+const VERSION = "2.49.1";
 
 export { CHANGELOG, VERSION };
