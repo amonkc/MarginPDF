@@ -1,4 +1,4 @@
-version v2.49.1
+version v2.49.2
 pages [3,[612,792],[612,792],[612,792]]
 search Margin 2
 annots0 [[9,96,397,"246,214,74"],[1,520,680,"246,214,74"]]
@@ -111,4 +111,5 @@ select tool ["select,edittext,highlight","Image",510,"Highlight",0,"nothing","ed
 after placing ["r:select|Rectangle|false","o:select|Ellipse|false","l:select|Line|false","b:select|Text box|false","d:draw||false","kept on:rect||true|2|1","esc:select||false"]
 text selection ["A PDF editor that runs entirely in your browser","SELECT Selected text Copy Highlight Underline Strikeout 39 characters · Ctrl+C copies · right-click for more","A PDF editor that runs entirely in your browser","Copy | Highlight | Underline | Strikeout",2,"Highlight","A PDF ed|0","true,0"]
 touch text ["true,","l1,1,false",true,true]
+text dropped on text ["Edit text","Choose Text (T), then click any line on this page and change it."]
 errors []

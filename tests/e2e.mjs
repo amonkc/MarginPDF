@@ -717,5 +717,25 @@ log('more button toggles its menu', toggles);
   await c.close();
 }
 
+// AG. text dragged on top of other text stays its own run (clicking it edits only it)
+{
+  const c = await b.newContext({ viewport: { width: 1280, height: 900 } }); const pg = await c.newPage();
+  pg.on('pageerror', (e) => errors.push('overlap text: ' + e.message));
+  await pg.goto(url); await pg.waitForSelector('#boot', { state: 'detached', timeout: 90000 }); await pg.waitForTimeout(400);
+  const E = (f, a) => pg.evaluate(f, a);
+  await pg.keyboard.press('t'); await pg.waitForTimeout(300);
+  const pos = (q) => E((q) => { const { app, viewer } = window.__margin; const r = app.doc.search(q, { matchCase: true })[0].rects[0]; const pv = viewer.views[0]; const bx = pv.tf.box(r); const o = pv.ov.getBoundingClientRect(); return { x: o.x + bx.x + 10, y: o.y + bx.y + bx.h / 2 }; }, q);
+  const out = [];
+  for (const [from, onto, dx] of [['Edit text', 'Add text', 12], ['Choose Text (T)', 'With Text (T)', 30]]) {
+    const a = await pos(from), t = await pos(onto);
+    await pg.mouse.move(a.x, a.y); await pg.mouse.down(); await pg.mouse.move(t.x + dx, t.y, { steps: 8 }); await pg.mouse.up(); await pg.waitForTimeout(900);
+    const a2 = await pos(from); await pg.mouse.click(a2.x + 2, a2.y); await pg.waitForTimeout(500);
+    out.push(await E(() => document.querySelector('.editor')?.innerText));
+    await pg.keyboard.press('Escape'); await pg.waitForTimeout(300); await pg.keyboard.press('t'); await pg.waitForTimeout(300);
+  }
+  log('text dropped on text', out);
+  await c.close();
+}
+
 log('errors', errors);
 await b.close();

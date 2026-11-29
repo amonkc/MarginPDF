@@ -10,6 +10,11 @@ export interface ChangelogEntry {
 /** Release history shown by the version button, newest first. */
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.49.2",
+    date: "2026-11-29",
+    notes: ["Fixed: text dragged on top of other text in the same font joined it, so clicking either one picked up both. Text laid over other text now stays separate."],
+  },
+  {
     version: "2.49.1",
     date: "2026-11-29",
     notes: ["Fixed: on phones and tablets, dragging text with the Text tool moved it a little and then scrolled the page instead. Now a finger on text scrolls as usual; tap the text to pick it up, drag its frame to move it, and tap it again to edit."],
@@ -618,6 +623,6 @@ const CHANGELOG: ChangelogEntry[] = [
   },
 ];
 /** Current app version (matches the newest CHANGELOG entry). */
-const VERSION = "2.49.1";
+const VERSION = "2.49.2";
 
 export { CHANGELOG, VERSION };

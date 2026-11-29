@@ -1121,25 +1121,39 @@ function groupTextRuns(objs: TextObj[]): TextRun[] {
     else lines.push([obj]);
   }
   for (const line of lines) {
-    line.sort((a, b) => a.bounds.l - b.bounds.l);
-    let current: TextObj[] = [];
-    const flush = () => {
-      if (current.length) {
-        const text = joinRunText(current);
-        if (!text.trim()) {
-          current = [];
-          return;
-        }
-        runs.push({ objs: current, bounds: unionRect(current.map((o) => o.bounds)), block: false, text });
-        current = [];
-      }
-    };
+    line.sort((a, b) => a.bounds.l - b.bounds.l || a.index - b.index);
+    // Pieces of one run follow each other left to right: each object continues the run whose last object ends
+    // just before it (same font and colour, nothing else in between). Text moved on top of other text overlaps
+    // it instead of following it, so the two stay separate runs; when both could continue, the one drawn next to
+    // it in the page's content (nearest object number) wins.
+    const groups: TextObj[][] = [];
     for (const obj of line) {
-      const prev = current[current.length - 1];
-      if (prev && (obj.bounds.l - prev.bounds.r > sizeOf(prev) * 1.6 || obj.color.slice(0, 3).join() !== prev.color.slice(0, 3).join() || obj.fontName !== prev.fontName)) flush();
-      current.push(obj);
+      const em = sizeOf(obj);
+      let best: TextObj[] | null = null, bestScore = Infinity;
+      for (const group of groups) {
+        const prev = group[group.length - 1];
+        // the same text drawn twice in the same place (fake bold) belongs to the same run
+        const duplicate = obj.bounds.l >= prev.bounds.l - 0.6 && obj.bounds.r <= prev.bounds.r + 0.6 && obj.text.trim() === prev.text.trim();
+        if (!duplicate) {
+          const gap = obj.bounds.l - prev.bounds.r;
+          if (gap > sizeOf(prev) * 1.6 || gap < -em * 0.3) continue;
+          if (obj.color.slice(0, 3).join() !== prev.color.slice(0, 3).join() || obj.fontName !== prev.fontName) continue;
+          // another object between them (a word in another font, say) ends the run
+          if (line.some((other) => other !== obj && other !== prev && !group.includes(other) && other.bounds.l >= prev.bounds.r - em * 0.3 && other.bounds.r <= obj.bounds.l + em * 0.3 && other.bounds.l < obj.bounds.l)) continue;
+        }
+        const score = Math.abs(obj.index - prev.index);
+        if (score < bestScore) {
+          best = group;
+          bestScore = score;
+        }
+      }
+      if (best) best.push(obj);
+      else groups.push([obj]);
     }
-    flush();
+    for (const group of groups) {
+      const text = joinRunText(group);
+      if (text.trim()) runs.push({ objs: group, bounds: unionRect(group.map((o) => o.bounds)), block: false, text });
+    }
   }
   return runs;
 }
