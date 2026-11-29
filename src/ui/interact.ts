@@ -1036,10 +1036,10 @@ class Interact {
           this.overlay(editor.pv);
           return;
         }
-        const matrix = await this.newBlockMatrix(editor);
+        const matrix = await this.newBlockMatrix(editor), limit = rightLimit(pdf, page, []);
         let fallbacks: string[] = [];
         await this.app.mutate("Add text", { pages: [page] }, async () => {
-          fallbacks = (await writeRichText(pdf, page, { ...doc, bm: matrix })).fallbacks;
+          fallbacks = await writeKeptOnPage(pdf, page, { ...doc, bm: matrix }, limit);
         });
         tellFallbacks(doc.font, fallbacks);
       } else if (editor.kind === "block") {
@@ -1047,9 +1047,10 @@ class Interact {
           this.overlay(editor.pv);
           return;
         }
+        const own = pdf.textObjects(page).filter((o) => o.margin?.id === editor.blockId).map((o) => o.index), limit = rightLimit(pdf, page, own);
         await this.app.mutate("Edit text", { pages: [page] }, async () => {
           removeById(pdf, page, editor.blockId!);
-          if (plain.trim()) tellFallbacks(doc.font, (await writeRichText(pdf, page, doc)).fallbacks);
+          if (plain.trim()) tellFallbacks(doc.font, await writeKeptOnPage(pdf, page, doc, limit));
         });
       } else {
         if (unchanged) {
@@ -1057,13 +1058,17 @@ class Interact {
           return;
         }
         const objs = editor.objs!, first = objs[0], indices = objs.map((o) => o.index), sameStyle = doc.paras.length === 1 && doc.paras[0].length === 1 && sameRunStyle(doc.paras[0][0], editor.rd.paras[0][0]) && doc.font === editor.rd.font && doc.size === editor.rd.size && doc.color === editor.rd.color;
+        const limit = Math.max(rightLimit(pdf, page, indices), unionRect(objs.map((o) => o.bounds)).r);
         await this.app.mutate("Edit text", { pages: [page] }, async () => {
           if (!plain.trim()) return removeObjects(pdf, page, indices);
-          // try changing the text in place; otherwise delete the objects and write a new block
-          if (!(editor.kind === "object" && sameStyle && objs.length === 1 && !needsShaping(plain) && replaceObjectText(pdf, page, first.index, plain))) {
-            removeObjects(pdf, page, indices);
-            tellFallbacks(doc.font, (await writeRichText(pdf, page, doc)).fallbacks);
+          // Try changing the text in place (unless it then runs past the right margin); otherwise delete the
+          // objects and write a new block, wrapped at the margin if it would run past it.
+          if (editor.kind === "object" && sameStyle && objs.length === 1 && !needsShaping(plain) && replaceObjectText(pdf, page, first.index, plain)) {
+            const now = pdf.textObjects(page).find((o) => o.index === first.index);
+            if (!now || now.bounds.r <= limit + 1) return;
           }
+          removeObjects(pdf, page, indices);
+          tellFallbacks(doc.font, await writeKeptOnPage(pdf, page, doc, limit));
         });
       }
     } catch (err) {
@@ -1091,6 +1096,33 @@ class Interact {
   }
 }
 
+/**
+ * Where text on a page should stop on the right: the page's right edge less its right margin (judged from the
+ * other text on the page, at least 18 pt; 36 pt on a page without other text). `exclude`: object indices of the
+ * text being edited.
+ */
+function rightLimit(pdf: Doc, page: number, exclude: number[]): number {
+  const crop = pdf.pageBoxes(page).crop, skip = new Set(exclude);
+  const rights = pdf.textObjects(page).filter((o) => !skip.has(o.index) && o.text.trim() && o.bounds.r <= crop.r).map((o) => o.bounds.r);
+  const margin = rights.length ? Math.max(18, crop.r - Math.max(...rights)) : 36;
+  return crop.r - margin;
+}
+/**
+ * Writes `rd` as a text block. Upright text without a set width that would run past `limit` (page x) is written
+ * again, wrapped to end there, so typing more never pushes text off the page. Returns the fallback fonts used.
+ */
+async function writeKeptOnPage(pdf: Doc, page: number, rd: RichText, limit: number): Promise<string[]> {
+  let res = await writeRichText(pdf, page, rd);
+  const [a, b, c] = rd.bm, upright = a > 0 && Math.abs(b) < 1e-3 && Math.abs(c) < 1e-3, room = (limit - rd.bm[4]) / a;
+  if (upright && !rd.width && room >= 72) {
+    const right = Math.max(...pdf.textObjects(page).filter((o) => o.margin?.id === res.id).map((o) => o.bounds.r));
+    if (right > limit + 1) {
+      removeById(pdf, page, res.id);
+      res = await writeRichText(pdf, page, { ...rd, width: room });
+    }
+  }
+  return res.fallbacks;
+}
 /**
  * Groups a page's text objects into editable runs: one per Margin block (by id, lines in order, text from the
  * stored rich text when present), one per rotated/skewed object, and for upright text, runs of objects on the

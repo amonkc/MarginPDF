@@ -778,5 +778,25 @@ log('more button toggles its menu', toggles);
   await c.close();
 }
 
+// AJ. text made too long for its line wraps at the right margin instead of running off the page
+{
+  const c = await b.newContext({ viewport: { width: 1280, height: 900 } }); const pg = await c.newPage();
+  pg.on('pageerror', (e) => errors.push('wrap at margin: ' + e.message));
+  await pg.goto(url); await pg.waitForSelector('#boot', { state: 'detached', timeout: 90000 }); await pg.waitForTimeout(400);
+  const E = (f, a) => pg.evaluate(f, a);
+  const pos = (q) => E((q) => { const { app, viewer } = window.__margin; const r = app.doc.search(q)[0].rects[0]; const pv = viewer.views[0]; const bx = pv.tf.box(r); const o = pv.ov.getBoundingClientRect(); return { x: o.x + bx.x + 8, y: o.y + bx.y + bx.h / 2 }; }, q);
+  const maxRight = () => E(() => Math.round(Math.max(...window.__margin.app.doc.textObjects(0).map((o) => o.bounds.r))));
+  const out = [await maxRight()];
+  await pg.keyboard.press('t'); await pg.waitForTimeout(300);
+  let p = await pos('Highlight (H), underline'); await pg.mouse.click(p.x, p.y); await pg.waitForTimeout(500);
+  await pg.keyboard.press('End'); await pg.keyboard.type(' And this sentence keeps going well past the right edge of the page.'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(1500);
+  out.push(await maxRight(), await E(() => window.__margin.app.doc.search('right edge of the page').length));
+  p = await pos('Signature (S) lets'); await pg.mouse.click(p.x, p.y); await pg.waitForTimeout(500);
+  await pg.keyboard.press('End'); await pg.keyboard.type(' Done.'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(1200);
+  out.push(await E(() => { const o = window.__margin.app.doc.textObjects(0).find((x) => x.text.includes('wherever you click. Done.')); return o ? !o.margin : 'missing'; }));
+  log('long edits wrap at the margin', out);
+  await c.close();
+}
+
 log('errors', errors);
 await b.close();
