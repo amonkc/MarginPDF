@@ -4248,6 +4248,13 @@ async function main(): Promise<void> {
       pastePages(pageMarker);
       return;
     }
+    if (!pageMarker && !objMarker && text.trim()) {
+      // Text from elsewhere: new text on the page in view.
+      event.preventDefault();
+      if (!canModify()) toast("This PDF’s permissions don’t allow adding text", "warn");
+      else interact.pasteText(text.slice(0, 20000));
+      return;
+    }
     if (!(!pageMarker && !objMarker && text.trim())) {
       event.preventDefault();
       Promise.all([getClip(), getObjClip()]).then(([pageClip, objClip]) => {

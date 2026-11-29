@@ -804,10 +804,28 @@ class Interact {
       this.openNewEditor(pv, origin, wrap ? Math.abs(cur.x - start.x) : undefined);
     });
   }
-  /** Opens an empty editor at `at` using the text settings (font, size, colour, style, alignment, line height). */
-  openNewEditor(pv: PageView, at: Pt, width?: number): void {
-    const settings = this.app.settings, style = parseStyleCode(settings.textStyle), rd: RichText = { v: 1, paras: [[{ t: "", ...(style.bold ? { b: true } : {}), ...(style.italic ? { i: true } : {}), ...(style.underline ? { u: true } : {}), ...(style.strike ? { s: true } : {}) }]], font: settings.textFont, size: settings.textSize, color: colorHex(settings.textColor), align: settings.textAlign, lh: settings.textLh, width, bm: [1, 0, 0, 1, at.x, at.y] };
+  /**
+   * Opens an editor for new text at `at` using the text settings (font, size, colour, style, alignment, line
+   * height), empty or holding `lines` (pasted text).
+   */
+  openNewEditor(pv: PageView, at: Pt, width?: number, lines: string[] = [""]): void {
+    const settings = this.app.settings, style = parseStyleCode(settings.textStyle), rd: RichText = { v: 1, paras: lines.map((t) => [{ t, ...(style.bold ? { b: true } : {}), ...(style.italic ? { i: true } : {}), ...(style.underline ? { u: true } : {}), ...(style.strike ? { s: true } : {}) }]), font: settings.textFont, size: settings.textSize, color: colorHex(settings.textColor), align: settings.textAlign, lh: settings.textLh, width, bm: [1, 0, 0, 1, at.x, at.y] };
     this.openEditor(pv, { kind: "new", at, rd, scale: 1 }, null);
+  }
+  /**
+   * Pastes plain text as new text on the page in view, near the top left of the part that is showing, in an
+   * open editor (Text tool) so it can be changed before it is saved; longer lines wrap at the right margin.
+   */
+  pasteText(text: string): void {
+    const pv = this.v.views[this.app.currentPage];
+    if (!pv) return;
+    this.app.setTool("edittext");
+    const ov = pv.ov.getBoundingClientRect(), view = this.v.el.getBoundingClientRect();
+    const x = Math.max(ov.left, view.left) - ov.left + 48, y = Math.max(ov.top, view.top) - ov.top + 48;
+    const [px, py] = pv.inv.apply(Math.min(x, ov.width / 2), Math.min(y, ov.height - 60));
+    const lines = text.replace(/\r\n?/g, "\n").replace(/\t/g, "    ").replace(/\n+$/, "").split("\n");
+    const room = rightLimit(this.app.doc, pv.index, []) - px;
+    this.openNewEditor(pv, { x: px, y: py }, lines.some((l) => l.length > 50) && room >= 72 ? room : undefined, lines);
   }
   /**
    * Opens the contenteditable rich-text editor on a page. Tracks the selection's inline style, list type,

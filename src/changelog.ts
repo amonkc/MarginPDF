@@ -10,6 +10,11 @@ export interface ChangelogEntry {
 /** Release history shown by the version button, newest first. */
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.50.0",
+    date: "2026-11-29",
+    notes: ["Paste text from anywhere: Ctrl+V with text on the clipboard (from another app, or copied from a page with Select) puts it on the page you’re looking at as new text, open for editing with the Text tool. Long lines wrap at the page’s right margin. Before, pasting text did nothing."],
+  },
+  {
     version: "2.49.5",
     date: "2026-11-29",
     notes: ["Fixed: making a line of text longer, or typing new text near the right side, ran off the edge of the page. Text now wraps at the page’s right margin (as wide as the page’s other text). Edits that still fit are changed in place, as before."],
@@ -638,6 +643,6 @@ const CHANGELOG: ChangelogEntry[] = [
   },
 ];
 /** Current app version (matches the newest CHANGELOG entry). */
-const VERSION = "2.49.5";
+const VERSION = "2.50.0";
 
 export { CHANGELOG, VERSION };

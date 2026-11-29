@@ -798,5 +798,20 @@ log('more button toggles its menu', toggles);
   await c.close();
 }
 
+// AK. pasting plain text from elsewhere opens it as new text (Text tool) on the page in view
+{
+  const c = await b.newContext({ viewport: { width: 1280, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] }); const pg = await c.newPage();
+  pg.on('pageerror', (e) => errors.push('paste text: ' + e.message));
+  await pg.goto(url); await pg.waitForSelector('#boot', { state: 'detached', timeout: 90000 }); await pg.waitForTimeout(400);
+  const E = (f, a) => pg.evaluate(f, a);
+  await E(() => navigator.clipboard.writeText('Pasted line one\nA second, much longer pasted line that should wrap at the right margin of this page nicely.'));
+  await pg.mouse.click(1000, 600); await pg.keyboard.press('Control+v'); await pg.waitForTimeout(600);
+  const out = [await E(() => [window.__margin.app.tool, document.querySelector('.editor')?.innerText.split('\n').length].join())];
+  const g = await pg.locator('.page[data-index="0"]').boundingBox(); await pg.mouse.click(g.x + 5, g.y + 5); await pg.waitForTimeout(1500);
+  out.push(await E(() => window.__margin.app.doc.textObjects(0).filter((o) => /Pasted line one|much longer|nicely/.test(o.text)).map((o) => o.bounds.r <= 562).join()));
+  log('paste plain text', out);
+  await c.close();
+}
+
 log('errors', errors);
 await b.close();
