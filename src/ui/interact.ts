@@ -1,4 +1,5 @@
 import { unionRect, ANNOT, FIELD } from '../engine/pdfium';
+import { TextSelection } from './textselect';
 import { normalizeRuns, decodeRichText, colorHex, hexToRgba, applySpanStyle, richToHtml, richFromPlain, writeRichText, htmlToRich, plainText } from '../engine/richtext';
 import { loadFont, fontCss, removeObjects, parseStyleCode, styleCode, writeText, loadFace, needsShaping, removeById, drawFieldAppearance, resolveFace, guessFontKey, replaceObjectText, fontByKey } from '../engine/text';
 import { toast, rgbCss, modal, svg, h } from './dom';
@@ -93,6 +94,8 @@ class Interact {
   image: DecodedImage | null = null;
   crop: Crop | null = null;
   textbox: TextBoxes | null = null;
+  /** Text selected with the Select tool (drag across page text). */
+  texts: TextSelection;
   links: Links | null = null;
   forms: Forms | null = null;
   /** previous pointer-down, for double-click detection */
@@ -102,8 +105,11 @@ class Interact {
   constructor(app: App, viewer: Viewer) {
     this.app = app;
     this.v = viewer;
+    this.texts = new TextSelection(app, viewer);
     viewer.onOverlay = (pv) => this.overlay(pv);
     viewer.inner.addEventListener("pointerdown", (e) => this.down(e));
+    viewer.inner.addEventListener("pointermove", (e) => this.hover(e));
+    app.onTool(() => this.texts.clear());
     this.loadSaved();
   }
   /** The page view an event happened on. */
@@ -125,6 +131,7 @@ class Interact {
       if (this.arrange && !this.arrange.overlay(pv)) return;
       this.links?.overlay(pv, false);
       this.fieldControls(pv);
+      this.texts.draw(pv);
       return;
     }
     if (tool === "crop") {
@@ -191,6 +198,36 @@ class Interact {
       }
     }
   }
+  /**
+   * Select tool: a press on page text (not on an annotation or picture, or on a highlight or other markup)
+   * starts selecting text, and a click there still selects the markup; anywhere else, objects are selected.
+   */
+  selectDown(e: PointerEvent, pv: PageView, drag: (ev: PointerEvent, view: PageView, move: DragFn, up: DragFn) => void): void {
+    const arrange = this.arrange;
+    if (!arrange) return;
+    if (!arrange.cropping && e.pointerType !== "touch" && !(e.shiftKey || e.ctrlKey || e.metaKey || e.altKey)) {
+      const r = pv.ov.getBoundingClientRect(), hit = arrange.stackAt(pv, e.clientX - r.left, e.clientY - r.top)[0];
+      if ((!hit || hit.fixed) && this.texts.textAt(pv, this.v.toPage(pv, e))) {
+        if (arrange.sel) arrange.clear();
+        this.texts.down(e, pv, drag, () => {
+          if (hit) arrange.down(e, pv);
+        });
+        return;
+      }
+    }
+    this.texts.clear();
+    arrange.down(e, pv);
+  }
+  /** Select tool: an I-beam over page text, where a drag selects it (checked at most every 60 ms). */
+  hover(e: PointerEvent): void {
+    if (this.app.tool !== "select" || e.buttons || e.pointerType === "touch" || performance.now() - this.hoverAt < 60) return;
+    this.hoverAt = performance.now();
+    const pv = this.pvFrom(e), target = e.target as HTMLElement;
+    if (!pv) return;
+    const onText = target === pv.ov && !this.arrange?.cropping && this.texts.textAt(pv, this.v.toPage(pv, e));
+    pv.ov.classList.toggle("over-text", onText);
+  }
+  hoverAt = 0;
   /** Primary-button pointer-down on a page: commits an open editor, detects double-clicks, dispatches to the tool. */
   down(e: PointerEvent): void | Promise<void> {
     if (e.button !== 0) return;
@@ -210,7 +247,7 @@ class Interact {
     const drag = (ev: PointerEvent, view: PageView, move: DragFn, up: DragFn) => this.drag(ev, view, move, up);
     switch (tool) {
       case "select":
-        return this.arrange?.down(e, pv);
+        return this.selectDown(e, pv, drag);
       case "edittext":
         return this.editTextDown(e, pv);
       case "highlight":
@@ -1162,7 +1199,7 @@ function trimCanvas(canvas: HTMLCanvasElement): HTMLCanvasElement | null {
 /** Ribbon metadata for each tool: label, keyboard shortcut, icon name and the hint shown while it is active. */
 export type ToolInfo = { label: string; key: string; icon: string; hint: string };
 
-const TOOL_INFO: Record<string, ToolInfo> = { select: { label: "Select", key: "V", icon: "select", hint: "Click an object to select it: drag to move, drag a handle to resize. Shift-click or drag a box to select more. Double-click to edit text or a comment." }, edittext: { label: "Text", key: "T", icon: "edittext", hint: "Click text to edit it, or drag it to move it. Click an empty spot to add new text." }, highlight: { label: "Highlight", key: "H", icon: "highlight", hint: "Drag across text to highlight it." }, underline: { label: "Underline", key: "U", icon: "underline", hint: "Drag across text to underline it." }, strike: { label: "Strikeout", key: "K", icon: "strike", hint: "Drag across text to strike it out." }, draw: { label: "Draw", key: "D", icon: "draw", hint: "Draw freehand on the page." }, rect: { label: "Rectangle", key: "R", icon: "rect", hint: "Drag to draw a rectangle." }, form: { label: "Form field", key: "F", icon: "formfield", hint: "Pick a field type, then drag a box (or click). Click a field to rename it or change its options; drag it to move it." }, redact: { label: "Redact", key: "X", icon: "redact", hint: "Sweep across text or drag over an area to mark it. Nothing is removed until you apply." }, link: { label: "Link", key: "G", icon: "link", hint: "Sweep across text or drag a box to add a link. Click a link to edit or remove it; drag it to move it." }, stamp: { label: "Stamp", key: "P", icon: "stamp", hint: "Pick a stamp, then click the page." }, textbox: { label: "Text box & callout", key: "B", icon: "textbox", hint: "Drag a box, or click, then type. Click a text box to edit it." }, line: { label: "Line & arrow", key: "L", icon: "line", hint: "Drag to draw. Shift keeps it to 45° steps." }, ellipse: { label: "Ellipse", key: "O", icon: "ellipse", hint: "Drag to draw an ellipse." }, note: { label: "Note", key: "N", icon: "note", hint: "Click to pin a sticky note." }, sign: { label: "Signature", key: "S", icon: "sign", hint: "Click the page where the signature should go." }, crop: { label: "Crop pages", key: "C", icon: "crop", hint: "Drag a rectangle around the part of the page to keep." }, image: { label: "Image", key: "I", icon: "image", hint: "Click to place at natural size, or drag a box to size it. You can also paste or drop an image." } };
+const TOOL_INFO: Record<string, ToolInfo> = { select: { label: "Select", key: "V", icon: "select", hint: "Click an object to select it: drag to move, drag a handle to resize. Drag across text to select it for copying. Double-click to edit text or a comment." }, edittext: { label: "Text", key: "T", icon: "edittext", hint: "Click text to edit it, or drag it to move it. Click an empty spot to add new text." }, highlight: { label: "Highlight", key: "H", icon: "highlight", hint: "Drag across text to highlight it." }, underline: { label: "Underline", key: "U", icon: "underline", hint: "Drag across text to underline it." }, strike: { label: "Strikeout", key: "K", icon: "strike", hint: "Drag across text to strike it out." }, draw: { label: "Draw", key: "D", icon: "draw", hint: "Draw freehand on the page." }, rect: { label: "Rectangle", key: "R", icon: "rect", hint: "Drag to draw a rectangle." }, form: { label: "Form field", key: "F", icon: "formfield", hint: "Pick a field type, then drag a box (or click). Click a field to rename it or change its options; drag it to move it." }, redact: { label: "Redact", key: "X", icon: "redact", hint: "Sweep across text or drag over an area to mark it. Nothing is removed until you apply." }, link: { label: "Link", key: "G", icon: "link", hint: "Sweep across text or drag a box to add a link. Click a link to edit or remove it; drag it to move it." }, stamp: { label: "Stamp", key: "P", icon: "stamp", hint: "Pick a stamp, then click the page." }, textbox: { label: "Text box & callout", key: "B", icon: "textbox", hint: "Drag a box, or click, then type. Click a text box to edit it." }, line: { label: "Line & arrow", key: "L", icon: "line", hint: "Drag to draw. Shift keeps it to 45° steps." }, ellipse: { label: "Ellipse", key: "O", icon: "ellipse", hint: "Drag to draw an ellipse." }, note: { label: "Note", key: "N", icon: "note", hint: "Click to pin a sticky note." }, sign: { label: "Signature", key: "S", icon: "sign", hint: "Click the page where the signature should go." }, crop: { label: "Crop pages", key: "C", icon: "crop", hint: "Drag a rectangle around the part of the page to keep." }, image: { label: "Image", key: "I", icon: "image", hint: "Click to place at natural size, or drag a box to size it. You can also paste or drop an image." } };
 
 /**
  * Replaces a run's text with plain `text` (used by find & replace). A Margin block is redrawn with its stored

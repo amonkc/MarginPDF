@@ -10,6 +10,11 @@ export interface ChangelogEntry {
 /** Release history shown by the version button, newest first. */
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.49.0",
+    date: "2026-11-29",
+    notes: ["Select text to copy it: with Select (V), drag across the page’s text (the pointer becomes an I-beam over it), then press Ctrl+C, or use the buttons or right-click to copy, highlight, underline or strike it out. A click on a highlight still selects the highlight; a drag across it selects its text."],
+  },
+  {
     version: "2.48.0",
     date: "2026-11-28",
     notes: ["All text now works the same way: the Text tool (T) edits and moves it, whether it was in the PDF or added in Margin. Select is for annotations and pictures; double-click any text with Select to edit it."],
@@ -608,6 +613,6 @@ const CHANGELOG: ChangelogEntry[] = [
   },
 ];
 /** Current app version (matches the newest CHANGELOG entry). */
-const VERSION = "2.48.0";
+const VERSION = "2.49.0";
 
 export { CHANGELOG, VERSION };

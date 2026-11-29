@@ -666,5 +666,29 @@ log('more button toggles its menu', toggles);
   await c.close();
 }
 
+// AE. text selection with Select: drag across page text, copy it, highlight it from the menu, click the highlight, Esc
+{
+  const c = await b.newContext({ viewport: { width: 1280, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] }); const pg = await c.newPage();
+  pg.on('pageerror', (e) => errors.push('text selection: ' + e.message));
+  await pg.goto(url); await pg.waitForSelector('#boot', { state: 'detached', timeout: 90000 }); await pg.waitForTimeout(400);
+  const E = (f, a) => pg.evaluate(f, a);
+  const q = await E(() => { const { app, viewer } = window.__margin; const r = app.doc.search('A PDF editor that runs')[0].rects[0]; const pv = viewer.views[0]; const bx = pv.tf.box(r); const o = pv.ov.getBoundingClientRect(); return { x: o.x + bx.x, y: o.y + bx.y + bx.h / 2, w: bx.w }; });
+  const out = [];
+  await pg.mouse.move(q.x + 2, q.y); await pg.mouse.down(); await pg.mouse.move(q.x + q.w + 300, q.y, { steps: 8 }); await pg.mouse.up(); await pg.waitForTimeout(300);
+  out.push(await E(() => window.__margin.ix.texts.sel?.text));
+  out.push(await E(() => document.querySelector('#ribbon').innerText.replace(/\s+/g, ' ').trim()));
+  await pg.keyboard.press('Control+c'); await pg.waitForTimeout(200); out.push(await E(() => navigator.clipboard.readText()));
+  await pg.mouse.click(q.x + 20, q.y, { button: 'right' }); await pg.waitForTimeout(200);
+  out.push(await E(() => [...document.querySelectorAll('.ctxmenu .ctx-label')].map((e) => e.textContent).join(' | ')));
+  await pg.locator('.ctxmenu .ctx-item', { hasText: 'Highlight' }).click(); await pg.waitForTimeout(600);
+  out.push(await E(() => window.__margin.app.doc.annots(0).filter((a) => a.subtype === 9).length));
+  await pg.mouse.click(q.x + 20, q.y); await pg.waitForTimeout(600); out.push(await E(() => window.__margin.arrange.selected().map((i) => i.label).join()));
+  await pg.mouse.move(q.x + 2, q.y); await pg.mouse.down(); await pg.mouse.move(q.x + 60, q.y, { steps: 5 }); await pg.mouse.up(); await pg.waitForTimeout(300);
+  out.push(await E(() => [window.__margin.ix.texts.sel?.text, window.__margin.arrange.selected().length].join('|')));
+  await pg.keyboard.press('Escape'); await pg.waitForTimeout(200); out.push(await E(() => [!window.__margin.ix.texts.sel, document.querySelectorAll('.tsel').length].join()));
+  log('text selection', out);
+  await c.close();
+}
+
 log('errors', errors);
 await b.close();

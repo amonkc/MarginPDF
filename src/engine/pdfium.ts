@@ -1100,11 +1100,20 @@ class Doc {
       return out;
     }, { text: true });
   }
+  /** Whether page text lies under page point `at` (within `tol` points). */
+  textAt(index: number, at: Pt, tol = 3): boolean {
+    return this.withPage(index, (_page, textPage) => this.P.FPDFText_GetCharIndexAtPos(textPage, at.x, at.y, tol, tol) >= 0, { text: true });
+  }
   /** Text selected between two page points: its line rectangles and the text. */
   selectionRects(index: number, from: Pt, to: Pt): { rects: Rect[]; text: string } {
     const P = this.P, lib = this.lib;
     return this.withPage(index, (_page, textPage) => {
-      let first = P.FPDFText_GetCharIndexAtPos(textPage, from.x, from.y, 6, 6), last = P.FPDFText_GetCharIndexAtPos(textPage, to.x, to.y, 6, 6);
+      // Off the end of a line, the nearest character on that line (up to 200 pt away) counts.
+      const charAt = (p: Pt) => {
+        const near = P.FPDFText_GetCharIndexAtPos(textPage, p.x, p.y, 6, 6);
+        return near >= 0 ? near : P.FPDFText_GetCharIndexAtPos(textPage, p.x, p.y, 200, 4);
+      };
+      let first = charAt(from), last = charAt(to);
       if (first < 0 || last < 0) return { rects: [], text: "" };
       if (first > last) [first, last] = [last, first];
       const count = last - first + 1, rectCount = P.FPDFText_CountRects(textPage, first, count), rects: Rect[] = [];

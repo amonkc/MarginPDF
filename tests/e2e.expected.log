@@ -1,4 +1,4 @@
-version v2.48.0
+version v2.49.0
 pages [3,[612,792],[612,792],[612,792]]
 search Margin 2
 annots0 [[9,96,397,"246,214,74"],[1,520,680,"246,214,74"]]
@@ -109,4 +109,5 @@ detect form fields ["Found 5 places to fill in on page 4: 4 text fields and 1 ch
 save as text ["Welcome to Margin.md","# Welcome to Margin | # A form to fill",27,true,true,"Welcome to Margin.txt",false,27]
 select tool ["select,edittext,highlight","Image",510,"Highlight",0,"nothing","edittext,true","true,false","true,false",5,"1,First box"]
 after placing ["r:select|Rectangle|false","o:select|Ellipse|false","l:select|Line|false","b:select|Text box|false","d:draw||false","kept on:rect||true|2|1","esc:select||false"]
+text selection ["A PDF editor that runs entirely in your browser","SELECT Selected text Copy Highlight Underline Strikeout 39 characters · Ctrl+C copies · right-click for more","A PDF editor that runs entirely in your browser","Copy | Highlight | Underline | Strikeout",2,"Highlight","A PDF ed|0","true,0"]
 errors []

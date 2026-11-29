@@ -133,6 +133,7 @@ async function main(): Promise<void> {
   const interact = new Interact(app, viewer);
   const arrange = new Arrange(app, viewer);
   interact.arrange = arrange;
+  interact.texts.onChange = () => renderRibbon();
   arrange.onChange = () => {
     renderRibbon();
     commentsPanel.markSelected();
@@ -711,7 +712,18 @@ async function main(): Promise<void> {
     const settings = app.settings;
     const info = TOOL_INFO[tool];
     const items: Node[] = [h("span", { class: "rtool", text: info.label })];
-    if (tool === "select") {
+    if (tool === "select" && interact.texts.sel) {
+      // Text selected on the page: copy it or mark it up.
+      const texts = interact.texts, chars = texts.sel!.text.replace(/\s+/g, "").length;
+      items.push(
+        h("span", { class: "rlabel", text: "Selected text" }),
+        h("button", { class: "btn ghost small", type: "button", disabled: !texts.canCopy, onclick: () => texts.copy() }, icon("copy"), "Copy"),
+        h("button", { class: "btn ghost small", type: "button", disabled: !canAnnotate(), onclick: () => texts.markup("highlight") }, icon("highlight"), "Highlight"),
+        h("button", { class: "btn ghost small", type: "button", disabled: !canAnnotate(), onclick: () => texts.markup("underline") }, icon("underline"), "Underline"),
+        h("button", { class: "btn ghost small", type: "button", disabled: !canAnnotate(), onclick: () => texts.markup("strike") }, icon("strike"), "Strikeout"),
+        h("span", { class: "hint", text: `${chars} character${chars === 1 ? "" : "s"} · Ctrl+C copies · right-click for more` }),
+      );
+    } else if (tool === "select") {
       // One annotation selected: its style first, then what Select does with any object.
       const annotSel = arrange.cropping ? null : app.selectedAnnot;
       if (annotSel) {
@@ -3697,6 +3709,18 @@ async function main(): Promise<void> {
     event.preventDefault();
     const linkBox = target.closest<HTMLElement>(".lbox");
     const key = target.closest<HTMLElement>("[data-k]")?.dataset.k;
+    const texts = interact.texts, at = viewer.toPage(view, event);
+    if (texts.sel?.page === page && texts.sel.rects.some((r) => at.x >= r.l - 2 && at.x <= r.r + 2 && at.y >= r.b - 2 && at.y <= r.t + 2)) {
+      openMenu(event.clientX, event.clientY, [
+        { label: "Copy", shortcut: "Ctrl+C", disabled: !texts.canCopy, run: () => texts.copy() },
+        "sep",
+        { label: "Highlight", disabled: !canAnnotate(), run: () => void texts.markup("highlight") },
+        { label: "Underline", disabled: !canAnnotate(), run: () => void texts.markup("underline") },
+        { label: "Strikeout", disabled: !canAnnotate(), run: () => void texts.markup("strike") },
+      ]);
+      return;
+    }
+    texts.clear();
     if (linkBox) linkMenu(page, +linkBox.dataset.link!, event.clientX, event.clientY, linkBox);
     else if (key) {
       selectForMenu(page, key);
@@ -3825,6 +3849,12 @@ async function main(): Promise<void> {
   const thumbsFocused = (): boolean => !!document.activeElement?.closest?.("#thumbs");
   document.addEventListener("copy", (event) => {
     if (isTypingIn(event.target) || document.querySelector(".modal") || window.getSelection()?.toString()) return;
+    if (!thumbsFocused() && interact.texts.sel) {
+      event.preventDefault();
+      const text = interact.texts.copyText();
+      if (text != null) event.clipboardData?.setData("text/plain", text);
+      return;
+    }
     if (!thumbsFocused() && objectSelection()) {
       const cut = copyIsCut;
       copyIsCut = false;

@@ -974,6 +974,16 @@ button {
 .ov[data-tool=select] {
   cursor: default;
 }
+/* Select over page text: a drag selects the text */
+.ov[data-tool=select].over-text {
+  cursor: text;
+}
+.tsel {
+  position: absolute;
+  background: rgba(52, 120, 246, 0.3);
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
 .oframe.still {
   cursor: default;
 }
