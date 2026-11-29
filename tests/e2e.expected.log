@@ -1,4 +1,4 @@
-version v2.49.3
+version v2.49.4
 pages [3,[612,792],[612,792],[612,792]]
 search Margin 2
 annots0 [[9,96,397,"246,214,74"],[1,520,680,"246,214,74"]]
@@ -113,4 +113,5 @@ text selection ["A PDF editor that runs entirely in your browser","SELECT Select
 touch text ["true,","l1,1,false",true,true]
 text dropped on text ["Edit text","Choose Text (T), then click any line on this page and change it."]
 marks move with text ["quick brown fox,true,true,false,false","Highlights, notes and drawings,true,false,true,true"]
+stops at the page edge [612,612,0]
 errors []

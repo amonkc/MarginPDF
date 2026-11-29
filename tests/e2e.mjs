@@ -759,5 +759,24 @@ log('more button toggles its menu', toggles);
   await c.close();
 }
 
+// AI. dragged and nudged things stop at the page edge
+{
+  const c = await b.newContext({ viewport: { width: 1280, height: 900 } }); const pg = await c.newPage();
+  pg.on('pageerror', (e) => errors.push('page edge: ' + e.message));
+  await pg.goto(url); await pg.waitForSelector('#boot', { state: 'detached', timeout: 90000 }); await pg.waitForTimeout(400);
+  const E = (f, a) => pg.evaluate(f, a);
+  const scr = (r) => E((r) => { const pv = window.__margin.viewer.views[0]; const bx = pv.tf.box(r); const o = pv.ov.getBoundingClientRect(); return { x: o.x + bx.x + bx.w / 2, y: o.y + bx.y + bx.h / 2 }; }, r);
+  const drag = async (a, dx, dy) => { await pg.mouse.move(a.x, a.y); await pg.mouse.down(); await pg.mouse.move(a.x + dx, a.y + dy, { steps: 10 }); await pg.mouse.up(); await pg.waitForTimeout(900); };
+  const noteR = () => E(() => Math.round(window.__margin.app.doc.annots(0).find((a) => a.subtype === 1).rect.r));
+  const out = [];
+  await drag(await scr(await E(() => window.__margin.app.doc.annots(0).find((a) => a.subtype === 1).rect)), 600, 0); out.push(await noteR());
+  for (let i = 0; i < 5; i++) await pg.keyboard.press('Shift+ArrowRight'); await pg.waitForTimeout(800); out.push(await noteR());
+  await pg.keyboard.press('t'); await pg.waitForTimeout(300);
+  const p = await scr(await E(() => window.__margin.app.doc.search('Highlights, notes and drawings')[0].rects[0]));
+  await drag({ x: p.x - 30, y: p.y }, -700, 0); out.push(await E(() => Math.round(window.__margin.app.doc.search('Highlights, notes and drawings')[0].rects[0].l)));
+  log('stops at the page edge', out);
+  await c.close();
+}
+
 log('errors', errors);
 await b.close();

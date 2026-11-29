@@ -59,6 +59,16 @@ const ANNOT_Z = 1e7, WATERMARK_Z = -1;
 const SNAP_PX = 5;
 
 /**
+ * A moved box kept on the page (overlay pixels, page `pageW` × `pageH`): it stops at the edges. Something that
+ * already sticks out (or is bigger than the page) may stay as far out as it started.
+ */
+function keepOnPage(box: Box, start: Box, pageW: number, pageH: number): Box {
+  const x = Math.min(Math.max(box.x, Math.min(0, start.x)), Math.max(pageW - box.w, start.x));
+  const y = Math.min(Math.max(box.y, Math.min(0, start.y)), Math.max(pageH - box.h, start.y));
+  return { ...box, x, y };
+}
+
+/**
  * Object selection for the Select tool: selects annotations and pictures (click, Shift/Ctrl-click, marquee), moves and resizes them with snapping guides, and provides align/distribute/match size, stacking
  * order, image rotate/flip/crop/replace, delete, duplicate and clipboard data. The Form field and Link tools use
  * it to move and resize their fields and links, and the Text tool to drag lines of text (`press`).
@@ -414,6 +424,7 @@ class Arrange {
         } else {
           box = { ...start, x: start.x + dx, y: start.y + dy };
           if (!e.altKey) box = this.snap(box, snapXs, snapYs, guides);
+          box = keepOnPage(box, start, pageW, pageH);
         }
         Object.assign(frameEl.style, { left: box.x - 2 + "px", top: box.y - 2 + "px", width: box.w + 4 + "px", height: box.h + 4 + "px" });
         if (label) label.textContent = `${item.label} · ${this.size(pv, box)}`;
@@ -491,6 +502,9 @@ class Arrange {
           dx = snapped.x - group.x;
           dy = snapped.y - group.y;
         }
+        const kept = keepOnPage({ ...group, x: group.x + dx, y: group.y + dy }, group, pageW, pageH);
+        dx = kept.x - group.x;
+        dy = kept.y - group.y;
         for (const f of frames) f.style.transform = `translate(${dx}px, ${dy}px)`;
       }
     }, onUp = () => {
@@ -736,8 +750,8 @@ class Arrange {
     const pv = this.v.views[sel.page], item = pv && this.itemsOf(pv).find((it) => it.key === sel.key);
     if (!item) return false;
     if (item.fixed) return true;
-    const box = pv.tf.box(item.bounds), zoom = this.v.zoom;
-    this.apply(pv, item, box, { ...box, x: box.x + dx * zoom, y: box.y + dy * zoom });
+    const box = pv.tf.box(item.bounds), zoom = this.v.zoom, to = keepOnPage({ ...box, x: box.x + dx * zoom, y: box.y + dy * zoom }, box, pv.w * zoom, pv.h * zoom);
+    if (to.x !== box.x || to.y !== box.y) this.apply(pv, item, box, to);
     return true;
   }
   /** Deletes `items` on `page` as one undo step (dropping them from the selection first). */
