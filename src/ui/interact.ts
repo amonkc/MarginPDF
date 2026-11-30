@@ -1086,8 +1086,10 @@ class Interact {
     range.setEnd(first, Math.min(1, first.length));
     const rect = range.getClientRects()[0], style = getComputedStyle(first.parentElement);
     if (!rect) return;
-    const domBaseline = rect.top + ascentOf(style.fontFamily) * parseFloat(style.fontSize) - editor.pv.ov.getBoundingClientRect().top;
-    editor.el.style.top = top + (baseline - domBaseline) + (editor.shiftY || 0) + "px";
+    // the baseline's distance below the editor's own top edge (so the grip's move, already in the editor's
+    // position, isn't measured away)
+    const offset = rect.top + ascentOf(style.fontFamily) * parseFloat(style.fontSize) - editor.el.getBoundingClientRect().top;
+    editor.el.style.top = baseline - offset + (editor.shiftY || 0) + "px";
     // Measure again once the font has loaded (a fallback font has other metrics).
     if (!document.fonts.check(`${style.fontSize} ${style.fontFamily}`)) document.fonts.load(`${style.fontSize} ${style.fontFamily}`, first.data.slice(0, 1)).then(() => this.editor === editor && this.placeEditor()).catch(() => {});
   }

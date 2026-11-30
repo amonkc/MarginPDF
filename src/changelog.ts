@@ -10,6 +10,11 @@ export interface ChangelogEntry {
 /** Release history shown by the version button, newest first. */
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.51.2",
+    date: "2026-12-01",
+    notes: ["Fixed: dragging the move grip up or down didn’t move the text being edited on screen (it only moved once editing finished). The text now follows the grip both ways."],
+  },
+  {
     version: "2.51.1",
     date: "2026-12-01",
     notes: [
@@ -680,6 +685,6 @@ const CHANGELOG: ChangelogEntry[] = [
   },
 ];
 /** Current app version (matches the newest CHANGELOG entry). */
-const VERSION = "2.51.1";
+const VERSION = "2.51.2";
 
 export { CHANGELOG, VERSION };
