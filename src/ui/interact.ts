@@ -843,7 +843,12 @@ class Interact {
     } catch {
     }
     this.styleEditor();
-    el.addEventListener("input", () => this.placeEditor());
+    this.loadEditorFaces(rd);
+    el.addEventListener("input", () => {
+      this.placeEditor();
+      const editor = this.editor;
+      if (editor?.el === el) this.loadEditorFaces(this.editorDoc(editor));
+    });
     el.addEventListener("paste", (e: ClipboardEvent) => {
       e.preventDefault();
       const text = e.clipboardData?.getData("text/plain") || "";
@@ -998,6 +1003,25 @@ class Interact {
     Object.assign(editor.el.style, { fontFamily: fontCss(font), fontSize: px + "px", color: rgbCss(editor.color), lineHeight: String(editor.lh), textAlign: editor.align, whiteSpace: editor.rd.width ? "pre-wrap" : "pre", width: editor.rd.width ? editor.rd.width * editor.scale * zoom + "px" : "auto" });
     this.placeEditor();
   }
+  /**
+   * Loads the font faces the text uses (bold, italic) so the editor shows the real faces, as on the page: until a
+   * face is loaded the browser fakes it from the regular one, which looks lighter and narrower. Re-places the
+   * editor once they are in.
+   */
+  loadEditorFaces(rd: RichText): void {
+    const faces = new Map<string, ReturnType<typeof resolveFace>>();
+    for (const para of rd.paras) for (const run of para) {
+      const def = fontByKey(run.f || rd.font);
+      if (!def || def.std) continue;
+      const face = resolveFace(def, { bold: !!run.b, italic: !!run.i });
+      faces.set(face.key, face);
+    }
+    const editor = this.editor, pending = [...faces.values()].filter((face) => !loadedFaces.has(face.key));
+    if (!pending.length) return;
+    Promise.all(pending.map((face) => loadFace(face).then(() => loadedFaces.add(face.key)))).then(() => {
+      if (this.editor === editor) this.placeEditor();
+    }).catch(() => {});
+  }
   /** Positions the editor so its first baseline sits on the text's baseline (new text: `at` is the top-left). */
   placeEditor(): void {
     const editor = this.editor;
@@ -1129,6 +1153,8 @@ class Interact {
   }
 }
 
+/** Font faces (FontFace_ keys) already loaded for the editor. */
+const loadedFaces = /* @__PURE__ */ new Set<string>();
 /** The first non-empty text node inside `el`. */
 function firstTextNode(el: HTMLElement): Text | null {
   const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);

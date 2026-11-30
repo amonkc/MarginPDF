@@ -833,5 +833,24 @@ log('more button toggles its menu', toggles);
   await c.close();
 }
 
+// AM. editing bold text after a reload shows the real bold face (not one faked from the regular face)
+{
+  const c = await b.newContext({ viewport: { width: 1280, height: 900 } }); const pg = await c.newPage();
+  pg.on('pageerror', (e) => errors.push('editor faces: ' + e.message));
+  await pg.goto(url); await pg.waitForSelector('#boot', { state: 'detached', timeout: 90000 }); await pg.waitForTimeout(400);
+  const E = (f, a) => pg.evaluate(f, a);
+  await E(async () => { const { app, writeRichText } = window.__margin; await app.mutate('t', { pages: [0] }, () => writeRichText(app.doc, 0, { v: 1, paras: [[{ t: 'เราจะโต เราจะโต', b: true }]], font: 'sarabun', size: 72, color: '#181a21', align: 'center', lh: 1.5, width: 420, bm: [1, 0, 0, 1, 90, 400] })); });
+  await pg.waitForTimeout(1500); await pg.reload(); await pg.waitForSelector('#boot', { state: 'detached', timeout: 90000 }); await pg.waitForTimeout(1500);
+  const faces = () => E(() => [...document.fonts].filter((f) => f.family.includes('Sarabun') && f.status === 'loaded').map((f) => f.weight).sort().join('+'));
+  const out = [await faces()];
+  await E(() => window.__margin.app.setTool('edittext'));
+  const r = await E(() => { const { app, viewer } = window.__margin; const o = app.doc.textObjects(0).filter((t) => t.margin).sort((a, b) => b.bounds.t - a.bounds.t)[0]; viewer.views[0].ov.scrollIntoView({ block: 'start' }); return o.bounds; }); await pg.waitForTimeout(400);
+  const q = await E((r) => { const pv = window.__margin.viewer.views[0]; const bx = pv.tf.box(r); const o = pv.ov.getBoundingClientRect(); return { x: o.x + bx.x + bx.w / 2, y: o.y + bx.y + bx.h / 2 }; }, r);
+  await pg.mouse.click(q.x, q.y); await pg.waitForTimeout(1500);
+  out.push(await faces(), await E(() => !!document.querySelector('.editor')));
+  log('editor uses the real bold face', out);
+  await c.close();
+}
+
 log('errors', errors);
 await b.close();

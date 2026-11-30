@@ -10,6 +10,11 @@ export interface ChangelogEntry {
 /** Release history shown by the version button, newest first. */
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.50.2",
+    date: "2026-11-30",
+    notes: ["Fixed: editing bold or italic text (after reopening the page, say) showed it in a lighter, narrower faked bold, so the text looked smaller and changed weight when editing began. The editor now loads the real bold and italic faces the text uses."],
+  },
+  {
     version: "2.50.1",
     date: "2026-11-30",
     notes: ["Fixed: editing large Thai text (and other fonts with tall ascenders) opened the editor lower than the text, so the two didn’t line up. The editor now sits exactly on the text’s baseline in every font."],
@@ -648,6 +653,6 @@ const CHANGELOG: ChangelogEntry[] = [
   },
 ];
 /** Current app version (matches the newest CHANGELOG entry). */
-const VERSION = "2.50.1";
+const VERSION = "2.50.2";
 
 export { CHANGELOG, VERSION };
