@@ -426,9 +426,13 @@ async function main(): Promise<void> {
           ),
         ),
       );
+    // The selection in the text when a control takes the focus (see setEditorStyle).
+    let savedRange: Range | null = null;
+    const saveRange = () => (savedRange = interact.editor?.range?.cloneRange() || null);
+    fontSelect.addEventListener("focus", saveRange);
     fontSelect.addEventListener("change", () => {
       if (interact.editor) {
-        interact.setEditorStyle({ fontKey: fontSelect.value });
+        interact.setEditorStyle({ fontKey: fontSelect.value }, savedRange);
       } else {
         app.settings.textFont = fontSelect.value;
         app.saveSettings();
@@ -445,15 +449,43 @@ async function main(): Promise<void> {
       value: String(Math.round(current.size * 10) / 10),
       "aria-label": "Font size in points",
     });
-    sizeInput.addEventListener("change", () => {
-      const size = Math.max(4, Math.min(144, +sizeInput.value || 12));
+    const applySize = (size: number) => {
+      size = Math.max(4, Math.min(144, size || 12));
+      sizeInput.value = String(Math.round(size * 10) / 10);
       if (interact.editor) {
-        interact.setEditorStyle({ size });
+        interact.setEditorStyle({ size }, savedRange);
       } else {
         app.settings.textSize = size;
         app.saveSettings();
       }
-    });
+    };
+    sizeInput.addEventListener("focus", saveRange);
+    // Applied on change, or when the field loses the focus with a typed value (a phone's keyboard may not send
+    // a change event when the user taps back into the text), or before the ribbon is redrawn.
+    const commitSize = () => {
+      pendingField = null;
+      applySize(+sizeInput.value);
+    };
+    sizeInput.addEventListener("input", () => (pendingField = commitSize));
+    sizeInput.addEventListener("change", commitSize);
+    sizeInput.addEventListener("blur", () => pendingField === commitSize && commitSize());
+    // Smaller / larger buttons: change the size without taking the focus (no keyboard on a phone).
+    const SIZES = [4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 40, 48, 56, 64, 72, 96, 120, 144];
+    const stepButton = (dir: 1 | -1) =>
+      h("button", {
+        class: "fmt step",
+        type: "button",
+        "aria-label": dir > 0 ? "Larger" : "Smaller",
+        title: dir > 0 ? "Larger" : "Smaller",
+        text: dir > 0 ? "+" : "−",
+        onpointerdown: (event: PointerEvent) => event.preventDefault(),
+        onmousedown: (event: MouseEvent) => event.preventDefault(),
+        onclick: () => {
+          const now = +sizeInput.value || 12;
+          savedRange = null;
+          applySize(dir > 0 ? SIZES.find((s) => s > now + 0.01) ?? 144 : [...SIZES].reverse().find((s) => s < now - 0.01) ?? 4);
+        },
+      });
     const colorSwatches = swatchRow(
       PALETTES.pen,
       current.color as RGBA,
@@ -495,7 +527,7 @@ async function main(): Promise<void> {
     );
     const items = [
       field("Font", fontSelect),
-      field("Size", h("span", { class: "withunit" }, sizeInput, h("span", { class: "unit", text: "pt" }))),
+      field("Size", h("span", { class: "fmt-group sizer", role: "group", "aria-label": "Font size" }, stepButton(-1), h("span", { class: "withunit" }, sizeInput, h("span", { class: "unit", text: "pt" })), stepButton(1))),
       styleGroup,
     ];
     if (!editor || editor.kind !== "object") {
@@ -707,7 +739,17 @@ async function main(): Promise<void> {
     renderRibbon();
   }
   /** Rebuilds the ribbon (tool options bar) for the current tool and selection. */
+  /**
+   * A typed value in a ribbon field that hasn't been applied yet. Redrawing the ribbon removes the field before
+   * its change event (on a phone, tapping back into the text does both), so it is applied first.
+   */
+  let pendingField: (() => void) | null = null;
   function renderRibbon(): void {
+    if (pendingField) {
+      const apply = pendingField;
+      pendingField = null;
+      apply();
+    }
     const tool = app.tool;
     const settings = app.settings;
     const info = TOOL_INFO[tool];

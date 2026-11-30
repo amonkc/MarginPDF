@@ -852,5 +852,34 @@ log('more button toggles its menu', toggles);
   await c.close();
 }
 
+// AN. phone: change the size of selected words in the editor with the ± buttons, and by typing a size then tapping back
+{
+  const { devices } = createRequire(import.meta.url)('playwright');
+  const c = await b.newContext({ ...devices['Pixel 7'] }); const pg = await c.newPage();
+  pg.on('pageerror', (e) => errors.push('phone size: ' + e.message));
+  await pg.goto(url); await pg.waitForSelector('#boot', { state: 'detached', timeout: 90000 }); await pg.waitForTimeout(500);
+  const E = (f, a) => pg.evaluate(f, a);
+  const openEditor = async () => {
+    await E(() => window.__margin.app.setTool('edittext')); await pg.waitForTimeout(300);
+    const q = await E(() => { const { app, viewer } = window.__margin; const r = app.doc.search('Welcome to Margin')[0].rects[0]; const pv = viewer.views[0]; const bx = pv.tf.box(r); const o = pv.ov.getBoundingClientRect(); return { x: o.x + bx.x + 20, y: o.y + bx.y + bx.h / 2 }; });
+    await pg.touchscreen.tap(q.x, q.y); await pg.waitForTimeout(400);
+    const f = await E(() => { const r = document.querySelector('.oframe').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+    await pg.touchscreen.tap(f.x, f.y); await pg.waitForTimeout(800);
+    await E(() => { const el = document.querySelector('.editor'); const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let t = w.nextNode(); while (t && !t.data.includes('Margin')) t = w.nextNode(); const i = t.data.indexOf('Margin'); const r = document.createRange(); r.setStart(t, i); r.setEnd(t, i + 6); const s = getSelection(); s.removeAllRanges(); s.addRange(r); });
+    await pg.waitForTimeout(300);
+  };
+  const tapEl = async (sel) => { const p = await E((sel) => { const i = document.querySelector(sel); i.scrollIntoView({ inline: 'center', block: 'nearest' }); const r = i.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, sel); await pg.touchscreen.tap(p.x, p.y); await pg.waitForTimeout(400); };
+  const sizes = () => E(() => [...document.querySelectorAll('.editor [data-z]')].map((n) => n.textContent + ':' + n.dataset.z).join());
+  const out = [];
+  await openEditor(); out.push(await pg.locator('.oframe').count());
+  await tapEl('.sizer .step:last-child'); await tapEl('.sizer .step:last-child'); out.push(await sizes(), await E(() => document.activeElement?.classList.contains('editor')));
+  await pg.keyboard.press('Escape'); await pg.waitForTimeout(400);
+  await openEditor(); await tapEl('#font-size'); await pg.keyboard.press('Control+a'); await pg.keyboard.type('30');
+  const q = await E(() => { const r = document.querySelector('.editor').getBoundingClientRect(); return { x: r.x + 20, y: r.y + r.height / 2 }; });
+  await pg.touchscreen.tap(q.x, q.y); await pg.waitForTimeout(600); out.push(await sizes());
+  log('phone text size', out);
+  await c.close();
+}
+
 log('errors', errors);
 await b.close();

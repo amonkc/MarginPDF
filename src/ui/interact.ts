@@ -783,6 +783,8 @@ class Interact {
   editRun(pv: PageView, objIndex: number): void {
     const runs = groupTextRuns(this.v.textsOf(pv)), run = runs.find((r) => r.objs[0].index === objIndex);
     if (!run) return;
+    // text picked up with a tap: its frame goes while the editor is open
+    if (this.arrange?.sel) this.arrange.clear();
     if (run.block) {
       const rd = blockRichDoc(run);
       this.openEditor(pv, { kind: "block", blockId: run.objs[0].margin!.id, rd, scale: matrixScale(rd.bm) }, run.bounds);
@@ -947,16 +949,22 @@ class Interact {
    * Applies a style change from the ribbon. With a non-empty selection, colour, font and size apply to the
    * selection only; otherwise they become the editor's defaults. Inline styles toggle via execCommand.
    */
-  setEditorStyle(change: { style?: Partial<InlineStyle>; color?: RGBA; fontKey?: string; size?: number; align?: string; lh?: number }): void {
+  /**
+   * Applies a style change to the editor's selection (or to all its text when nothing is selected). `range`: the
+   * selection to use, when a control that took the focus saved it on focus (on a phone, tapping back into the
+   * text to close the keyboard moves the selection before the control's change event arrives).
+   */
+  setEditorStyle(change: { style?: Partial<InlineStyle>; color?: RGBA; fontKey?: string; size?: number; align?: string; lh?: number }, range?: Range | null): void {
     const editor = this.editor;
     if (!editor) return;
     // work on a copy: fontKey / size are dropped below when they only applied to the selection
     change = { ...change };
     editor.el.focus();
-    if (editor.range && editor.el.contains(editor.range.startContainer)) {
+    const use = range && editor.el.contains(range.startContainer) ? range : editor.range;
+    if (use && editor.el.contains(use.startContainer)) {
       const sel = document.getSelection();
       sel?.removeAllRanges();
-      sel?.addRange(editor.range);
+      sel?.addRange(use);
     }
     const sel = document.getSelection(), hasSelection = !!sel && !sel.isCollapsed && editor.el.contains(sel.anchorNode);
     if (change.style) {

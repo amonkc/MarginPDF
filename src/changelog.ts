@@ -10,6 +10,15 @@ export interface ChangelogEntry {
 /** Release history shown by the version button, newest first. */
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.50.3",
+    date: "2026-11-30",
+    notes: [
+      "Fixed: on a phone, changing the size of selected words didn’t work: typing a size and tapping back into the text lost it. The typed size is now applied to the words that were selected.",
+      "New − and + buttons beside the text size step through common sizes without opening the keyboard.",
+      "The frame around text picked up with a tap goes away while you edit it.",
+    ],
+  },
+  {
     version: "2.50.2",
     date: "2026-11-30",
     notes: ["Fixed: editing bold or italic text (after reopening the page, say) showed it in a lighter, narrower faked bold, so the text looked smaller and changed weight when editing began. The editor now loads the real bold and italic faces the text uses."],
@@ -653,6 +662,6 @@ const CHANGELOG: ChangelogEntry[] = [
   },
 ];
 /** Current app version (matches the newest CHANGELOG entry). */
-const VERSION = "2.50.2";
+const VERSION = "2.50.3";
 
 export { CHANGELOG, VERSION };

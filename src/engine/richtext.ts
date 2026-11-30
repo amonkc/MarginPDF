@@ -461,6 +461,12 @@ function applySpanStyle(editor: HTMLElement, kind: "f" | "z", value: string, css
     for (; font.firstChild; ) span.append(font.firstChild);
     font.replaceWith(span);
     spans.push(span);
+    // A wrapper the browser left around the new span with an older value for the same text: drop its value.
+    for (let outer = span.parentElement; outer && outer !== editor && outer.textContent === span.textContent; outer = outer.parentElement) {
+      if (outer.dataset[kind] === undefined) continue;
+      delete outer.dataset[kind];
+      outer.style.removeProperty(kind === "f" ? "font-family" : "font-size");
+    }
   }
   if (spans.length) {
     const range = document.createRange();
