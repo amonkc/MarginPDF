@@ -251,6 +251,9 @@ class Interact {
     if (e.button !== 0) return;
     const pv = this.pvFrom(e);
     if (!pv || (e.target as HTMLElement).closest(".editor")) return;
+    // A finger on the page: no compatibility mouse events afterwards (their mousedown, landing beside an editor
+    // that a tap just opened, would take the focus and the keyboard away from it). Scrolling is unaffected.
+    if (e.pointerType === "touch" && this.app.tool !== "select") e.preventDefault();
     if (this.editor) {
       // With a finger, only a tap (not a scroll) finishes editing.
       if (e.pointerType === "touch") onTap(e, pv.ov, () => this.editor && this.commitEditor());
@@ -854,6 +857,12 @@ class Interact {
     } catch {
     }
     this.styleEditor();
+    // Opened by a tap: the browser may still move the focus (a late mouse event, a click on the page); the
+    // first moment, take it back so the keyboard stays up.
+    const openedAt = performance.now();
+    el.addEventListener("blur", (ev) => {
+      if (performance.now() - openedAt < 600 && !ev.relatedTarget && this.editor?.el === el) setTimeout(() => this.editor?.el === el && el.focus({ preventScroll: true }));
+    });
     this.loadEditorFaces(rd);
     el.addEventListener("input", () => {
       this.placeEditor();
@@ -1095,8 +1104,9 @@ class Interact {
       const x0 = e.clientX - (editor.shiftX || 0), y0 = e.clientY - (editor.shiftY || 0), ov = editor.pv.ov, box = editor.el.getBoundingClientRect(), r = ov.getBoundingClientRect();
       const left = box.left - r.left - (editor.shiftX || 0), top = box.top - r.top - (editor.shiftY || 0);
       const onMove = (ev: PointerEvent) => {
-        editor.shiftX = Math.min(Math.max(ev.clientX - x0, -left), ov.clientWidth - left - box.width);
-        editor.shiftY = Math.min(Math.max(ev.clientY - y0, -top), ov.clientHeight - top - box.height);
+        // keep at least 40 px of the text on the page (an editor as wide as the page can still move sideways)
+        editor.shiftX = Math.min(Math.max(ev.clientX - x0, 40 - left - box.width), ov.clientWidth - left - 40);
+        editor.shiftY = Math.min(Math.max(ev.clientY - y0, 40 - top - box.height), ov.clientHeight - top - 40);
         this.placeEditor();
       };
       const onUp = () => {

@@ -719,7 +719,7 @@ log('more button toggles its menu', toggles);
   out.push([(await top()) > t0, await E(() => !!document.querySelector('.editor'))].join());
   await toTop(); p = await at('Welcome to Margin'); const before = await E(() => window.__margin.app.doc.search('Welcome to Margin')[0].rects[0]);
   await touch('touchStart', p.x + 10, p.y); await touch('touchEnd'); await pg.waitForTimeout(700);
-  out.push([await E(() => !!document.querySelector('.editor')), await pg.locator('.edgrip').count()].join());
+  out.push([await E(() => !!document.querySelector('.editor')), await pg.locator('.edgrip').count(), await E(() => document.activeElement?.classList.contains('editor'))].join());
   const g = await E(() => { const r = document.querySelector('.edgrip').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
   await touch('touchStart', g.x, g.y); for (let i = 1; i <= 10; i++) { await touch('touchMove', g.x + i * 4, g.y + i * 8); await pg.waitForTimeout(16); } await touch('touchEnd'); await pg.waitForTimeout(300);
   p = await at('Pages'); await swipe({ x: p.x, y: p.y + 200 }, 6); out.push(await E(() => !!document.querySelector('.editor')));
@@ -728,6 +728,16 @@ log('more button toggles its menu', toggles);
   out.push(await E((b0) => { const r = window.__margin.app.doc.search('Welcome to Margin')[0].rects[0]; return [!!document.querySelector('.editor'), r.l - b0.l > 30, b0.t - r.t > 30].join(); }, before));
   await touch('touchStart', page0.x + 300, page0.y + 25); await touch('touchEnd'); await pg.waitForTimeout(600);
   out.push(await E(() => window.__margin.ix.editor?.kind || null));
+  // a block as wide as the page still moves sideways with the grip; the editor keeps the focus
+  await E(() => window.__margin.ix.cancelEditor()); await pg.waitForTimeout(300);
+  await E(async () => { const { app, writeRichText } = window.__margin; await app.mutate('t', { pages: [0] }, () => writeRichText(app.doc, 0, { v: 1, paras: [[{ t: 'A wide paragraph of added text that wraps across nearly the whole width of the page, several lines long.' }]], font: 'helv', size: 14, color: '#181a21', align: 'left', lh: 1.4, width: 500, bm: [1, 0, 0, 1, 56, 300] })); });
+  await pg.waitForTimeout(600);
+  const wr = await E(() => { const { app, viewer } = window.__margin; const r = app.doc.search('A wide paragraph')[0].rects[0]; viewer.views[0].ov.scrollIntoView({ block: 'center' }); return r; }); await pg.waitForTimeout(400);
+  const wp = await E((r) => { const pv = window.__margin.viewer.views[0]; const bx = pv.tf.box(r); const o = pv.ov.getBoundingClientRect(); return { x: o.x + bx.x + 10, y: o.y + bx.y + bx.h / 2 }; }, wr);
+  await touch('touchStart', wp.x, wp.y); await touch('touchEnd'); await pg.waitForTimeout(800);
+  const wg = await E(() => { const r = document.querySelector('.edgrip').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+  await touch('touchStart', wg.x, wg.y); for (let i = 1; i <= 10; i++) { await touch('touchMove', wg.x + i * 8, wg.y + i * 3); await pg.waitForTimeout(16); } await touch('touchEnd'); await pg.waitForTimeout(300);
+  out.push(await E(() => [Math.round(window.__margin.ix.editor?.shiftX), document.activeElement?.classList.contains('editor')].join()));
   log('touch text', out);
   await c.close();
 }

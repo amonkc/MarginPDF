@@ -10,6 +10,14 @@ export interface ChangelogEntry {
 /** Release history shown by the version button, newest first. */
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.51.1",
+    date: "2026-12-01",
+    notes: [
+      "Fixed: on phones, text opened for editing could lose the focus (and the keyboard) straight away, so you couldn’t type.",
+      "Fixed: the move grip beside text being edited could only move wide text up and down; it now moves it sideways too.",
+    ],
+  },
+  {
     version: "2.51.0",
     date: "2026-11-30",
     notes: [
@@ -672,6 +680,6 @@ const CHANGELOG: ChangelogEntry[] = [
   },
 ];
 /** Current app version (matches the newest CHANGELOG entry). */
-const VERSION = "2.51.0";
+const VERSION = "2.51.1";
 
 export { CHANGELOG, VERSION };
