@@ -1203,6 +1203,25 @@ select.fld option {
   background: transparent;
   cursor: not-allowed;
 }
+/* the grip beside the text editor: drag to move the text */
+.edgrip {
+  position: absolute;
+  z-index: 7;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: 0 1px 4px #0005;
+  cursor: move;
+  touch-action: none;
+}
+.edgrip .ic {
+  width: 16px;
+  height: 16px;
+}
 .editor {
   position: absolute;
   z-index: 5;

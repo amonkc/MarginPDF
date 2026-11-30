@@ -53,6 +53,56 @@ class TextSelection {
       this.onChange();
     });
   }
+  /** True while a finger is selecting text (the long-press menu of the browser is held back meanwhile). */
+  touching = false;
+  /**
+   * Touch: a long press on text selects the word under the finger; keep the finger down and drag to extend the
+   * selection. A finger that moves before the press is long enough scrolls the page as usual.
+   */
+  touchDown(e: PointerEvent, pv: PageView): void {
+    const ov = pv.ov, x0 = e.clientX, y0 = e.clientY, start = this.v.toPage(pv, e), doc = this.app.doc;
+    let word: [number, number] | null = null;
+    const show = (first: number, last: number) => {
+      const { rects, text } = doc.rangeRects(pv.index, first, last);
+      if (!rects.length) return;
+      this.sel = { page: pv.index, rects, text };
+      this.draw(pv);
+    };
+    const timer = window.setTimeout(() => {
+      word = doc.wordAt(pv.index, start);
+      if (!word) return done();
+      this.touching = true;
+      show(word[0], word[1]);
+      navigator.vibrate?.(10);
+      this.onChange();
+    }, 450);
+    const onMove = (ev: TouchEvent) => {
+      const t = ev.touches[0];
+      if (!t) return;
+      if (!word) {
+        if (Math.hypot(t.clientX - x0, t.clientY - y0) > 8) done(); // scrolling
+        return;
+      }
+      ev.preventDefault(); // selecting: the page mustn't scroll
+      const r = ov.getBoundingClientRect(), [px, py] = pv.inv.apply(t.clientX - r.left, t.clientY - r.top), c = doc.charAt(pv.index, { x: px, y: py });
+      if (c >= 0) show(Math.min(word[0], c), Math.max(word[1], c));
+    };
+    const done = () => {
+      clearTimeout(timer);
+      ov.removeEventListener("touchmove", onMove);
+      window.removeEventListener("touchend", done);
+      window.removeEventListener("touchcancel", done);
+      if (this.touching) {
+        // the browser's long-press menu may still be on its way
+        window.setTimeout(() => (this.touching = false), 400);
+        this.onChange();
+      }
+    };
+    this.clear();
+    ov.addEventListener("touchmove", onMove, { passive: false });
+    window.addEventListener("touchend", done);
+    window.addEventListener("touchcancel", done);
+  }
   /** Draws the selection on a page overlay (called again whenever the overlay is rebuilt). */
   draw(pv: PageView): void {
     pv.ov.querySelectorAll(".tsel").forEach((el) => el.remove());

@@ -2,7 +2,7 @@ import { unionRect, ANNOT, FIELD } from '../engine/pdfium';
 import { TextSelection } from './textselect';
 import { normalizeRuns, decodeRichText, colorHex, hexToRgba, applySpanStyle, richToHtml, richFromPlain, writeRichText, htmlToRich, plainText } from '../engine/richtext';
 import { loadFont, fontCss, removeObjects, parseStyleCode, styleCode, writeText, loadFace, needsShaping, removeById, drawFieldAppearance, resolveFace, guessFontKey, replaceObjectText, fontByKey } from '../engine/text';
-import { toast, rgbCss, modal, svg, h } from './dom';
+import { toast, rgbCss, modal, svg, h, icon } from './dom';
 import { decodeImage, encodeImage, defaultImageBox, pickImageFile, imageMatrix, dragImageBox } from './images';
 import { placeStamp } from './stamps';
 import type { Matrix, Pt, RGBA, Rect, AnnotInfo, LineEnd } from '../engine/types';
@@ -56,6 +56,11 @@ export type EditorState = {
   range?: Range;
   list?: string | null;
   selFont?: string;
+  /** how far the editor's grip moved the text (overlay pixels); applied when the edit is saved */
+  shiftX?: number;
+  shiftY?: number;
+  /** the grip that moves the text being edited */
+  grip?: HTMLElement;
   selSize?: number;
 };
 
@@ -207,6 +212,17 @@ class Interact {
   selectDown(e: PointerEvent, pv: PageView, drag: (ev: PointerEvent, view: PageView, move: DragFn, up: DragFn) => void): void {
     const arrange = this.arrange;
     if (!arrange) return;
+    // A finger on page text: long-press selects it (see TextSelection.touchDown); otherwise it scrolls.
+    if (!arrange.cropping && e.pointerType === "touch") {
+      const r = pv.ov.getBoundingClientRect(), hit = arrange.stackAt(pv, e.clientX - r.left, e.clientY - r.top)[0];
+      if ((!hit || hit.fixed) && this.texts.textAt(pv, this.v.toPage(pv, e))) {
+        this.texts.touchDown(e, pv);
+        if (!hit) {
+          if (arrange.sel) arrange.clear();
+          return;
+        }
+      }
+    }
     if (!arrange.cropping && e.pointerType !== "touch" && !(e.shiftKey || e.ctrlKey || e.metaKey || e.altKey)) {
       const r = pv.ov.getBoundingClientRect(), hit = arrange.stackAt(pv, e.clientX - r.left, e.clientY - r.top)[0];
       if ((!hit || hit.fixed) && this.texts.textAt(pv, this.v.toPage(pv, e))) {
@@ -236,7 +252,9 @@ class Interact {
     const pv = this.pvFrom(e);
     if (!pv || (e.target as HTMLElement).closest(".editor")) return;
     if (this.editor) {
-      this.commitEditor();
+      // With a finger, only a tap (not a scroll) finishes editing.
+      if (e.pointerType === "touch") onTap(e, pv.ov, () => this.editor && this.commitEditor());
+      else this.commitEditor();
       return;
     }
     const tool = this.app.tool, at = this.v.toPage(pv, e), now = performance.now(), prev = this.lastDown;
@@ -361,6 +379,7 @@ class Interact {
     e.preventDefault();
     this.app.setTool("edittext");
     this.editRun(pv, run.objs[0].index);
+    toast("Editing with the Text tool (T). Press V or tap Select to go back.", "ok", 3e3);
     return true;
   }
   /** Highlight / underline / strikeout: sweep across text; a highlight can also be a dragged area. */
@@ -759,22 +778,10 @@ class Interact {
     const objIndex = +boxEl.dataset.obj!, run = runs.find((r) => r.objs[0].index === objIndex);
     if (!run) return;
     if (!arrange) return this.editRun(pv, objIndex);
-    // On a touch screen a finger on text scrolls the page, so a tap picks the text up (its frame can then be
-    // dragged) and a second tap edits it. With a mouse or pen: drag to move, click to edit.
+    // With a mouse or pen: drag to move, click to edit.
     if (e.pointerType === "touch") {
-      const ov = pv.ov, x = e.clientX, y = e.clientY, key = keyOf(run);
-      const done = (ev: PointerEvent) => {
-        ov.removeEventListener("pointerup", done);
-        ov.removeEventListener("pointercancel", done);
-        // A cancelled pointer (the page scrolled) or a moved finger is not a tap.
-        if (ev.type === "pointercancel" || Math.hypot(ev.clientX - x, ev.clientY - y) > 8) return;
-        arrange.sel = { page: pv.index, key };
-        arrange.extra = [];
-        arrange.refresh();
-        arrange.onChange();
-      };
-      ov.addEventListener("pointerup", done);
-      ov.addEventListener("pointercancel", done);
+      // A finger on text scrolls the page; a tap edits it (the editor's grip moves it).
+      onTap(e, pv.ov, () => this.editRun(pv, objIndex));
       return;
     }
     arrange.press(e, pv, keyOf(run), () => this.editRun(pv, objIndex), false);
@@ -839,6 +846,8 @@ class Interact {
     pv.ov.append(el);
     const firstSpan: Partial<Run> = rd.paras[0]?.[0] || {};
     this.editor = { pv, el, ...target, fontKey: rd.font, size: rd.size, color: hexToRgba(rd.color), align: rd.align, lh: rd.lh, style: { bold: !!firstSpan.b, italic: !!firstSpan.i, underline: !!firstSpan.u, strike: !!firstSpan.s }, bounds } as EditorState;
+    this.editor.grip = this.editorGrip(this.editor);
+    pv.ov.append(this.editor.grip);
     try {
       document.execCommand("styleWithCSS", false, "false");
       document.execCommand("defaultParagraphSeparator", false, "div");
@@ -1030,8 +1039,17 @@ class Interact {
       if (this.editor === editor) this.placeEditor();
     }).catch(() => {});
   }
-  /** Positions the editor so its first baseline sits on the text's baseline (new text: `at` is the top-left). */
+  /** Positions the editor (see placeEditorBox) and its grip. */
   placeEditor(): void {
+    this.placeEditorBox();
+    const editor = this.editor;
+    if (editor?.grip) {
+      editor.grip.style.left = parseFloat(editor.el.style.left) - 30 + "px";
+      editor.grip.style.top = parseFloat(editor.el.style.top) + "px";
+    }
+  }
+  /** Positions the editor so its first baseline sits on the text's baseline (new text: `at` is the top-left). */
+  placeEditorBox(): void {
     const editor = this.editor;
     if (!editor) return;
     const zoom = this.v.zoom, px = editor.size * editor.scale * zoom, lineH = editor.lh * px;
@@ -1042,8 +1060,8 @@ class Interact {
       baseline = dy + 0.8 * px;
     } else [x, baseline] = this.v.toDev(editor.pv, editor.rd.bm[4], editor.rd.bm[5]);
     const top = baseline - ((lineH - 1.2 * px) / 2 + 0.92 * px) - 3;
-    editor.el.style.left = x - 4 + "px";
-    editor.el.style.top = top + "px";
+    editor.el.style.left = x - 4 + (editor.shiftX || 0) + "px";
+    editor.el.style.top = top + (editor.shiftY || 0) + "px";
     if (!editor.rd.width) {
       editor.el.style.width = "auto";
       editor.el.style.minWidth = Math.max(40, (editor.bounds ? this.v.zoom * (editor.bounds.r - editor.bounds.l) : 0) + 8) + "px";
@@ -1060,9 +1078,43 @@ class Interact {
     const rect = range.getClientRects()[0], style = getComputedStyle(first.parentElement);
     if (!rect) return;
     const domBaseline = rect.top + ascentOf(style.fontFamily) * parseFloat(style.fontSize) - editor.pv.ov.getBoundingClientRect().top;
-    editor.el.style.top = top + (baseline - domBaseline) + "px";
+    editor.el.style.top = top + (baseline - domBaseline) + (editor.shiftY || 0) + "px";
     // Measure again once the font has loaded (a fallback font has other metrics).
     if (!document.fonts.check(`${style.fontSize} ${style.fontFamily}`)) document.fonts.load(`${style.fontSize} ${style.fontFamily}`, first.data.slice(0, 1)).then(() => this.editor === editor && this.placeEditor()).catch(() => {});
+  }
+  /**
+   * The grip beside the editor: dragging it moves the text being edited (a finger can't drag the text itself,
+   * which scrolls the page). The move is saved with the edit, and stops at the page edge.
+   */
+  editorGrip(editor: EditorState): HTMLElement {
+    const grip = h("div", { class: "edgrip", title: "Drag to move the text", "aria-label": "Move text" }, icon("move"));
+    grip.addEventListener("pointerdown", (e) => {
+      e.preventDefault(); // keep the focus (and keyboard) in the text
+      e.stopPropagation();
+      grip.setPointerCapture(e.pointerId);
+      const x0 = e.clientX - (editor.shiftX || 0), y0 = e.clientY - (editor.shiftY || 0), ov = editor.pv.ov, box = editor.el.getBoundingClientRect(), r = ov.getBoundingClientRect();
+      const left = box.left - r.left - (editor.shiftX || 0), top = box.top - r.top - (editor.shiftY || 0);
+      const onMove = (ev: PointerEvent) => {
+        editor.shiftX = Math.min(Math.max(ev.clientX - x0, -left), ov.clientWidth - left - box.width);
+        editor.shiftY = Math.min(Math.max(ev.clientY - y0, -top), ov.clientHeight - top - box.height);
+        this.placeEditor();
+      };
+      const onUp = () => {
+        grip.removeEventListener("pointermove", onMove);
+        grip.removeEventListener("pointerup", onUp);
+        grip.removeEventListener("pointercancel", onUp);
+      };
+      grip.addEventListener("pointermove", onMove);
+      grip.addEventListener("pointerup", onUp);
+      grip.addEventListener("pointercancel", onUp);
+    });
+    return grip;
+  }
+  /** The page-space move made with the editor's grip, or null. */
+  editorShift(editor: EditorState): Pt | null {
+    if (!editor.shiftX && !editor.shiftY) return null;
+    const [ox, oy] = editor.pv.inv.apply(0, 0), [sx, sy] = editor.pv.inv.apply(editor.shiftX || 0, editor.shiftY || 0);
+    return { x: sx - ox, y: sy - oy };
   }
   /** Closes the editor without saving. */
   cancelEditor(): void {
@@ -1070,6 +1122,7 @@ class Interact {
     if (editor) {
       this.editor = null;
       editor.el.remove();
+      editor.grip?.remove();
       this.onEditor(null);
       this.overlay(editor.pv);
     }
@@ -1090,18 +1143,25 @@ class Interact {
   async commitEditor(): Promise<void> {
     const editor = this.editor;
     if (!editor) return;
-    const doc = this.editorDoc(editor);
+    const doc = this.editorDoc(editor), shift = this.editorShift(editor);
     this.editor = null;
     editor.el.remove();
+    editor.grip?.remove();
     this.onEditor(null);
-    const pdf = this.app.doc, page = editor.pv.index, plain = plainText(doc), unchanged = sameRichDoc(doc, editor.rd);
+    const pdf = this.app.doc, page = editor.pv.index, plain = plainText(doc), unchanged = sameRichDoc(doc, editor.rd) && !shift;
+    // Moved with the grip: the text is written (or moved) that much further, with its highlights and links.
+    const riders = shift && editor.bounds && this.arrange ? this.arrange.ridersOf(editor.pv, editor.bounds) : [];
+    const moveRiders = () => {
+      if (shift) for (const annot of riders) pdf.moveAnnot(page, annot, shift.x, shift.y);
+    };
+    if (shift) doc.bm = [doc.bm[0], doc.bm[1], doc.bm[2], doc.bm[3], doc.bm[4] + shift.x, doc.bm[5] + shift.y];
     try {
       if (editor.kind === "new") {
         if (!plain.trim()) {
           this.overlay(editor.pv);
           return;
         }
-        const matrix = await this.newBlockMatrix(editor), limit = rightLimit(pdf, page, []);
+        const base = await this.newBlockMatrix(editor), matrix: Matrix = shift ? [base[0], base[1], base[2], base[3], base[4] + shift.x, base[5] + shift.y] : base, limit = rightLimit(pdf, page, []);
         let fallbacks: string[] = [];
         await this.app.mutate("Add text", { pages: [page] }, async () => {
           fallbacks = await writeKeptOnPage(pdf, page, { ...doc, bm: matrix }, limit);
@@ -1116,6 +1176,7 @@ class Interact {
         await this.app.mutate("Edit text", { pages: [page] }, async () => {
           removeById(pdf, page, editor.blockId!);
           if (plain.trim()) tellFallbacks(doc.font, await writeKeptOnPage(pdf, page, doc, limit));
+          moveRiders();
         });
       } else {
         if (unchanged) {
@@ -1124,13 +1185,17 @@ class Interact {
         }
         const objs = editor.objs!, first = objs[0], indices = objs.map((o) => o.index), sameStyle = doc.paras.length === 1 && doc.paras[0].length === 1 && sameRunStyle(doc.paras[0][0], editor.rd.paras[0][0]) && doc.font === editor.rd.font && doc.size === editor.rd.size && doc.color === editor.rd.color;
         const limit = Math.max(rightLimit(pdf, page, indices), unionRect(objs.map((o) => o.bounds)).r);
-        await this.app.mutate("Edit text", { pages: [page] }, async () => {
+        await this.app.mutate(sameRichDoc(doc, editor.rd) ? "Move text" : "Edit text", { pages: [page] }, async () => {
           if (!plain.trim()) return removeObjects(pdf, page, indices);
+          moveRiders();
+          // Only moved: move the objects as they are.
+          if (sameRichDoc(doc, editor.rd) && shift) return pdf.transformObjects(page, indices, [1, 0, 0, 1, shift.x, shift.y]);
           // Try changing the text in place (unless it then runs past the right margin); otherwise delete the
           // objects and write a new block, wrapped at the margin if it would run past it.
           if (editor.kind === "object" && sameStyle && objs.length === 1 && !needsShaping(plain) && replaceObjectText(pdf, page, first.index, plain)) {
+            if (shift) pdf.transformObjects(page, [first.index], [1, 0, 0, 1, shift.x, shift.y]);
             const now = pdf.textObjects(page).find((o) => o.index === first.index);
-            if (!now || now.bounds.r <= limit + 1) return;
+            if (!now || now.bounds.r <= limit + 1 + (shift?.x || 0)) return;
           }
           removeObjects(pdf, page, indices);
           tellFallbacks(doc.font, await writeKeptOnPage(pdf, page, doc, limit));
@@ -1161,6 +1226,20 @@ class Interact {
   }
 }
 
+/**
+ * Runs `tap` when the pointer is lifted without moving (more than 8 px) and without the browser taking it over
+ * to scroll the page: what counts as a tap for a finger.
+ */
+function onTap(e: PointerEvent, el: HTMLElement, tap: () => void): void {
+  const x = e.clientX, y = e.clientY;
+  const done = (ev: PointerEvent) => {
+    el.removeEventListener("pointerup", done);
+    el.removeEventListener("pointercancel", done);
+    if (ev.type !== "pointercancel" && Math.hypot(ev.clientX - x, ev.clientY - y) <= 8) tap();
+  };
+  el.addEventListener("pointerup", done);
+  el.addEventListener("pointercancel", done);
+}
 /** Font faces (FontFace_ keys) already loaded for the editor. */
 const loadedFaces = /* @__PURE__ */ new Set<string>();
 /** The first non-empty text node inside `el`. */

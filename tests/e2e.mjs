@@ -690,29 +690,44 @@ log('more button toggles its menu', toggles);
   await c.close();
 }
 
-// AF. Text tool on a touch screen: a finger on text scrolls; a tap picks the text up; its frame drags; a second tap edits
+// AF. touch screens: Text tool — a finger on text scrolls, a tap edits, the grip moves it, a tap on blank space
+// finishes (a second one starts new text); Select — a long press selects a word, dragging extends it
 {
   const { devices } = createRequire(import.meta.url)('playwright');
   const c = await b.newContext({ ...devices['Pixel 7'] }); const pg = await c.newPage();
   pg.on('pageerror', (e) => errors.push('touch text: ' + e.message));
   await pg.goto(url); await pg.waitForSelector('#boot', { state: 'detached', timeout: 90000 }); await pg.waitForTimeout(500);
   const E = (f, a) => pg.evaluate(f, a);
-  await E(() => window.__margin.app.setTool('edittext')); await pg.waitForTimeout(300);
   const cdp = await c.newCDPSession(pg);
   const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
-  const heading = () => E(() => { const { app, viewer } = window.__margin; const r = app.doc.search('Welcome to Margin')[0].rects[0]; const pv = viewer.views[0]; const bx = pv.tf.box(r); const o = pv.ov.getBoundingClientRect(); return { x: o.x + bx.x + 20, y: o.y + bx.y + bx.h / 2, l: r.l }; });
-  let q = await heading(); const out = [];
-  const top0 = await E(() => document.querySelector('#viewer').scrollTop);
-  await touch('touchStart', q.x, q.y + 100); for (let i = 1; i <= 8; i++) { await touch('touchMove', q.x, q.y + 100 - i * 20); await pg.waitForTimeout(16); } await touch('touchEnd'); await pg.waitForTimeout(500);
-  out.push([(await E(() => document.querySelector('#viewer').scrollTop)) > top0, await E(() => window.__margin.arrange.sel?.key || null)].join());
-  await E(() => { document.querySelector('#viewer').scrollTop = 0; }); await pg.waitForTimeout(300); q = await heading();
-  await touch('touchStart', q.x, q.y); await touch('touchEnd'); await pg.waitForTimeout(400);
-  out.push([await E(() => window.__margin.arrange.sel?.key), await pg.locator('.oframe').count(), await E(() => !!document.querySelector('.editor'))].join());
-  await touch('touchStart', q.x, q.y); for (let i = 1; i <= 10; i++) { await touch('touchMove', q.x + i * 6, q.y + i * 5); await pg.waitForTimeout(16); } await touch('touchEnd'); await pg.waitForTimeout(800);
-  out.push(await E((l) => window.__margin.app.doc.search('Welcome to Margin')[0].rects[0].l - l > 40, q.l));
-  const f = await E(() => { const r = document.querySelector('.oframe').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
-  await touch('touchStart', f.x, f.y); await touch('touchEnd'); await pg.waitForTimeout(600);
-  out.push(await E(() => !!document.querySelector('.editor')));
+  const at = (q) => E((q) => { const { app, viewer } = window.__margin; const r = app.doc.search(q)[0].rects[0]; const pv = viewer.views[0]; const bx = pv.tf.box(r); const o = pv.ov.getBoundingClientRect(); return { x: o.x + bx.x + 6, y: o.y + bx.y + bx.h / 2 }; }, q);
+  const top = () => E(() => document.querySelector('#viewer').scrollTop);
+  const toTop = async () => { await E(() => { document.querySelector('#viewer').scrollTop = 0; }); await pg.waitForTimeout(300); };
+  const swipe = async (p, n = 8) => { await touch('touchStart', p.x, p.y); for (let i = 1; i <= n; i++) { await touch('touchMove', p.x, p.y - i * 20); await pg.waitForTimeout(16); } await touch('touchEnd'); await pg.waitForTimeout(500); };
+  const out = [];
+  // Select
+  let p = await at('Choose Text (T)'), t0 = await top(); await swipe(p);
+  out.push([(await top()) > t0, await E(() => window.__margin.ix.texts.sel?.text || null)].join());
+  await toTop(); p = await at('Choose Text (T)'); t0 = await top();
+  await touch('touchStart', p.x + 10, p.y); await pg.waitForTimeout(650); out.push(await E(() => window.__margin.ix.texts.sel?.text));
+  for (let i = 1; i <= 6; i++) { await touch('touchMove', p.x + 10 + i * 30, p.y); await pg.waitForTimeout(30); } await touch('touchEnd'); await pg.waitForTimeout(400);
+  out.push([await E(() => window.__margin.ix.texts.sel?.text), (await top()) === t0].join('|'));
+  p = await at('ภาษาไทย'); await touch('touchStart', p.x + 4, p.y); await pg.waitForTimeout(650); await touch('touchEnd'); await pg.waitForTimeout(300); out.push(await E(() => window.__margin.ix.texts.sel?.text));
+  // Text tool
+  await E(() => window.__margin.app.setTool('edittext')); await pg.waitForTimeout(300);
+  p = await at('Welcome to Margin'); t0 = await top(); await swipe({ x: p.x + 10, y: p.y + 60 }, 4);
+  out.push([(await top()) > t0, await E(() => !!document.querySelector('.editor'))].join());
+  await toTop(); p = await at('Welcome to Margin'); const before = await E(() => window.__margin.app.doc.search('Welcome to Margin')[0].rects[0]);
+  await touch('touchStart', p.x + 10, p.y); await touch('touchEnd'); await pg.waitForTimeout(700);
+  out.push([await E(() => !!document.querySelector('.editor')), await pg.locator('.edgrip').count()].join());
+  const g = await E(() => { const r = document.querySelector('.edgrip').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+  await touch('touchStart', g.x, g.y); for (let i = 1; i <= 10; i++) { await touch('touchMove', g.x + i * 4, g.y + i * 8); await pg.waitForTimeout(16); } await touch('touchEnd'); await pg.waitForTimeout(300);
+  p = await at('Pages'); await swipe({ x: p.x, y: p.y + 200 }, 6); out.push(await E(() => !!document.querySelector('.editor')));
+  await toTop(); const page0 = await pg.locator('.page[data-index="0"]').boundingBox();
+  await touch('touchStart', page0.x + 300, page0.y + 25); await touch('touchEnd'); await pg.waitForTimeout(1200);
+  out.push(await E((b0) => { const r = window.__margin.app.doc.search('Welcome to Margin')[0].rects[0]; return [!!document.querySelector('.editor'), r.l - b0.l > 30, b0.t - r.t > 30].join(); }, before));
+  await touch('touchStart', page0.x + 300, page0.y + 25); await touch('touchEnd'); await pg.waitForTimeout(600);
+  out.push(await E(() => window.__margin.ix.editor?.kind || null));
   log('touch text', out);
   await c.close();
 }
@@ -862,9 +877,7 @@ log('more button toggles its menu', toggles);
   const openEditor = async () => {
     await E(() => window.__margin.app.setTool('edittext')); await pg.waitForTimeout(300);
     const q = await E(() => { const { app, viewer } = window.__margin; const r = app.doc.search('Welcome to Margin')[0].rects[0]; const pv = viewer.views[0]; const bx = pv.tf.box(r); const o = pv.ov.getBoundingClientRect(); return { x: o.x + bx.x + 20, y: o.y + bx.y + bx.h / 2 }; });
-    await pg.touchscreen.tap(q.x, q.y); await pg.waitForTimeout(400);
-    const f = await E(() => { const r = document.querySelector('.oframe').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
-    await pg.touchscreen.tap(f.x, f.y); await pg.waitForTimeout(800);
+    await pg.touchscreen.tap(q.x, q.y); await pg.waitForTimeout(800);
     await E(() => { const el = document.querySelector('.editor'); const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let t = w.nextNode(); while (t && !t.data.includes('Margin')) t = w.nextNode(); const i = t.data.indexOf('Margin'); const r = document.createRange(); r.setStart(t, i); r.setEnd(t, i + 6); const s = getSelection(); s.removeAllRanges(); s.addRange(r); });
     await pg.waitForTimeout(300);
   };

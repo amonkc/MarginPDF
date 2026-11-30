@@ -3740,6 +3740,8 @@ async function main(): Promise<void> {
     commentsPanel.markSelected();
   }
   viewer.el.addEventListener("contextmenu", (event) => {
+    // A finger selecting text with a long press: not the browser's (or the page's) long-press menu.
+    if (interact.texts.touching) return void event.preventDefault();
     if (app.tool !== "select" || isTypingIn(event.target)) return;
     const target = event.target as HTMLElement;
     const pageEl = target.closest<HTMLElement>(".page");

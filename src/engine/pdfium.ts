@@ -1133,6 +1133,60 @@ class Doc {
       return { rects, text };
     }, { text: true });
   }
+  /**
+   * The word under page point `at` (Intl.Segmenter words, so Thai and Chinese split properly) as character
+   * indices [first, last], or null when there is no text there.
+   */
+  wordAt(index: number, at: Pt): [number, number] | null {
+    const P = this.P, lib = this.lib;
+    return this.withPage(index, (_page, textPage) => {
+      const c = P.FPDFText_GetCharIndexAtPos(textPage, at.x, at.y, 6, 6);
+      if (c < 0) return null;
+      // a stretch of text around the character is enough to find its word
+      const from = Math.max(0, c - 60), count = Math.min(P.FPDFText_CountChars(textPage) - from, 121);
+      const text: string = lib.tmp((alloc) => {
+        const buf = alloc((count + 1) * 2);
+        P.FPDFText_GetText(textPage, from, count, buf);
+        return lib.M.UTF16ToString(buf);
+      });
+      const segmenter = new Intl.Segmenter(undefined, { granularity: "word" });
+      for (const seg of segmenter.segment(text)) {
+        const start = from + seg.index, end = start + seg.segment.length - 1;
+        if (c >= start && c <= end) return seg.segment.trim() ? [start, end] : [c, c];
+      }
+      return [c, c];
+    }, { text: true });
+  }
+  /** The character index under page point `at` (the nearest on its line when past its end), or -1. */
+  charAt(index: number, at: Pt): number {
+    const P = this.P;
+    return this.withPage(index, (_page, textPage) => {
+      const near = P.FPDFText_GetCharIndexAtPos(textPage, at.x, at.y, 6, 6);
+      return near >= 0 ? near : P.FPDFText_GetCharIndexAtPos(textPage, at.x, at.y, 200, 4);
+    }, { text: true });
+  }
+  /** Rectangles and text of the characters `first`..`last` on a page. */
+  rangeRects(index: number, first: number, last: number): { rects: Rect[]; text: string } {
+    const P = this.P, lib = this.lib;
+    if (first > last) [first, last] = [last, first];
+    return this.withPage(index, (_page, textPage) => {
+      const count = last - first + 1, rectCount = P.FPDFText_CountRects(textPage, first, count), rects: Rect[] = [];
+      lib.tmp((alloc) => {
+        const buf = alloc(32);
+        for (let k = 0; k < rectCount; k++) {
+          P.FPDFText_GetRect(textPage, k, buf, buf + 8, buf + 16, buf + 24);
+          const [l, t, r, b] = lib.readDoubles(buf, 4);
+          rects.push({ l, t, r, b });
+        }
+      });
+      const text: string = lib.tmp((alloc) => {
+        const buf = alloc((count + 1) * 2);
+        P.FPDFText_GetText(textPage, first, count, buf);
+        return lib.M.UTF16ToString(buf);
+      });
+      return { rects, text };
+    }, { text: true });
+  }
   /** Find text in the whole document (stops a little after 2000 hits). */
   search(query: string, opts: { matchCase?: boolean; wholeWord?: boolean } = {}): PageRects[] {
     const P = this.P, lib = this.lib, hits: PageRects[] = [];

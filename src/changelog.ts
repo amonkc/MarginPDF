@@ -10,6 +10,16 @@ export interface ChangelogEntry {
 /** Release history shown by the version button, newest first. */
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.51.0",
+    date: "2026-11-30",
+    notes: [
+      "Text on phones and tablets now works like it does with a mouse, except that a finger on text still scrolls the page.",
+      "Select: press and hold on text to select a word, then keep your finger down and drag to select more; Copy, Highlight, Underline and Strikeout appear in the toolbar.",
+      "Text tool: a tap edits text straight away (no more picking it up first). Drag the round grip beside the text being edited to move it. Tapping blank space only finishes editing; tap again to start new text. Scrolling while editing keeps the text open.",
+      "Double-clicking text with Select says that it switched to the Text tool.",
+    ],
+  },
+  {
     version: "2.50.3",
     date: "2026-11-30",
     notes: [
@@ -662,6 +672,6 @@ const CHANGELOG: ChangelogEntry[] = [
   },
 ];
 /** Current app version (matches the newest CHANGELOG entry). */
-const VERSION = "2.50.3";
+const VERSION = "2.51.0";
 
 export { CHANGELOG, VERSION };
