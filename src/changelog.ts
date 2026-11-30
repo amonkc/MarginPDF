@@ -10,6 +10,11 @@ export interface ChangelogEntry {
 /** Release history shown by the version button, newest first. */
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.50.1",
+    date: "2026-11-30",
+    notes: ["Fixed: editing large Thai text (and other fonts with tall ascenders) opened the editor lower than the text, so the two didn’t line up. The editor now sits exactly on the text’s baseline in every font."],
+  },
+  {
     version: "2.50.0",
     date: "2026-11-29",
     notes: ["Paste text from anywhere: Ctrl+V with text on the clipboard (from another app, or copied from a page with Select) puts it on the page you’re looking at as new text, open for editing with the Text tool. Long lines wrap at the page’s right margin. Before, pasting text did nothing."],
@@ -643,6 +648,6 @@ const CHANGELOG: ChangelogEntry[] = [
   },
 ];
 /** Current app version (matches the newest CHANGELOG entry). */
-const VERSION = "2.50.0";
+const VERSION = "2.50.1";
 
 export { CHANGELOG, VERSION };

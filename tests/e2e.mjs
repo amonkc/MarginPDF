@@ -813,5 +813,25 @@ log('more button toggles its menu', toggles);
   await c.close();
 }
 
+// AL. the text editor opens on the text's own baseline, for Thai, Chinese and Latin text at a large size
+{
+  const c = await b.newContext({ viewport: { width: 1280, height: 900 } }); const pg = await c.newPage();
+  pg.on('pageerror', (e) => errors.push('editor baseline: ' + e.message));
+  await pg.goto(url); await pg.waitForSelector('#boot', { state: 'detached', timeout: 90000 }); await pg.waitForTimeout(400);
+  const E = (f, a) => pg.evaluate(f, a);
+  const out = [];
+  for (const [font, text] of [['sarabun', 'เราจะโต เราจะโต'], ['noto-sans-sc', '我们会长大'], ['helv', 'Big Latin text']]) {
+    await E(async ([font, text]) => { const { app, writeRichText } = window.__margin; await app.mutate('t', { pages: [0] }, () => writeRichText(app.doc, 0, { v: 1, paras: [[{ t: text }]], font, size: 72, color: '#181a21', align: 'center', lh: 1.5, width: 420, bm: [1, 0, 0, 1, 90, 400] })); app.setTool('edittext'); window.__margin.viewer.views[0].ov.scrollIntoView({ block: 'start' }); }, [font, text]);
+    await pg.waitForTimeout(700);
+    const q = await E((text) => { const { app, viewer } = window.__margin; const o = app.doc.textObjects(0).find((t) => t.text && text.startsWith(t.text.trim().slice(0, 2))); const pv = viewer.views[0]; const [x, y] = pv.tf.apply ? pv.tf.apply(o.matrix[4], o.matrix[5]) : [0, 0]; const bx = pv.tf.box(o.bounds); const ov = pv.ov.getBoundingClientRect(); return { x: ov.x + bx.x + bx.w / 2, y: ov.y + bx.y + bx.h / 2, base: ov.y + y }; }, text);
+    await pg.mouse.click(q.x, q.y); await pg.waitForTimeout(800);
+    const base = await E(() => { const el = document.querySelector('.editor'); const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let t = w.nextNode(); while (t && !t.data.trim()) t = w.nextNode(); const mark = document.createElement('span'); mark.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline'; t.parentNode.insertBefore(mark, t); const y = mark.getBoundingClientRect().bottom; mark.remove(); return y; });
+    out.push(font + ':' + (Math.abs(base - q.base) <= 2));
+    await pg.keyboard.press('Escape'); await pg.waitForTimeout(200); await E(() => window.__margin.app.undo()); await pg.waitForTimeout(400);
+  }
+  log('editor on the baseline', out);
+  await c.close();
+}
+
 log('errors', errors);
 await b.close();

@@ -1016,6 +1016,21 @@ class Interact {
       editor.el.style.width = "auto";
       editor.el.style.minWidth = Math.max(40, (editor.bounds ? this.v.zoom * (editor.bounds.r - editor.bounds.l) : 0) + 8) + "px";
     }
+    // The estimate above assumes Latin-like font metrics; fonts with tall ascenders (Thai, CJK) put the browser's
+    // baseline elsewhere. Measure where the first character's baseline actually is and move the editor onto the
+    // text's baseline (existing text only: new text starts at the click).
+    if (editor.kind === "new") return;
+    const first = firstTextNode(editor.el);
+    if (!first?.parentElement) return;
+    const range = document.createRange();
+    range.setStart(first, 0);
+    range.setEnd(first, Math.min(1, first.length));
+    const rect = range.getClientRects()[0], style = getComputedStyle(first.parentElement);
+    if (!rect) return;
+    const domBaseline = rect.top + ascentOf(style.fontFamily) * parseFloat(style.fontSize) - editor.pv.ov.getBoundingClientRect().top;
+    editor.el.style.top = top + (baseline - domBaseline) + "px";
+    // Measure again once the font has loaded (a fallback font has other metrics).
+    if (!document.fonts.check(`${style.fontSize} ${style.fontFamily}`)) document.fonts.load(`${style.fontSize} ${style.fontFamily}`, first.data.slice(0, 1)).then(() => this.editor === editor && this.placeEditor()).catch(() => {});
   }
   /** Closes the editor without saving. */
   cancelEditor(): void {
@@ -1114,6 +1129,28 @@ class Interact {
   }
 }
 
+/** The first non-empty text node inside `el`. */
+function firstTextNode(el: HTMLElement): Text | null {
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) if (node.data.trim()) return node;
+  return null;
+}
+const ascents = /* @__PURE__ */ new Map<string, number>();
+/**
+ * The font's ascent as the browser uses it (top of a character's box to its baseline), per pixel of font size:
+ * measured once per font with a zero-height inline box sitting on the baseline.
+ */
+function ascentOf(family: string): number {
+  const known = ascents.get(family);
+  if (known != null) return known;
+  const text = h("span", { text: "Hก" }), mark = h("span", { style: { display: "inline-block", width: "0", height: "0", verticalAlign: "baseline" } });
+  const probe = h("div", { style: { position: "absolute", left: "-9999px", top: "0", fontFamily: family, fontSize: "100px", lineHeight: "normal", whiteSpace: "pre" } }, text, mark);
+  document.body.append(probe);
+  const ascent = (mark.getBoundingClientRect().bottom - text.getBoundingClientRect().top) / 100;
+  probe.remove();
+  if (document.fonts.check(`100px ${family}`)) ascents.set(family, ascent);
+  return ascent;
+}
 /**
  * Where text on a page should stop on the right: the page's right edge less its right margin (judged from the
  * other text on the page, at least 18 pt; 36 pt on a page without other text). `exclude`: object indices of the
