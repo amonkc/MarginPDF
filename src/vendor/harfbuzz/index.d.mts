@@ -1,6 +1,7 @@
 //#region src/helpers.d.ts
 type ValueOf<T> = T[keyof T];
 //#endregion
+export declare function initHarfBuzz(options?: { wasmBinary?: ArrayBuffer | Uint8Array; locateFile?: (f: string) => string }): Promise<void>;
 //#region src/types.d.ts
 interface FontExtents {
   ascender: number;
@@ -1662,17 +1663,36 @@ declare function version(): {
  */
 declare function versionString(): string;
 /**
- * Convert an OpenType script tag to HarfBuzz script.
+ * Convert an OpenType script tag to HarfBuzz script (ISO 15924).
  * @param tag The tag to convert.
  * @returns The script.
  */
 declare function otTagToScript(tag: string): string;
 /**
- * Convert an OpenType language tag to HarfBuzz language.
+ * Convert an OpenType language tag to HarfBuzz language (BCP 47).
  * @param tag The tag to convert.
  * @returns The language.
  */
 declare function otTagToLanguage(tag: string): string;
+/**
+ * Convert a HarfBuzz script (ISO 15924) and a HarfBuzz language (BCP 47) to OpenType script tags and OpenType language tags.
+ * @param script A HarfBuzz script to convert.
+ * @param language A HarfBuzz language to convert.
+ * @returns An object with the OpenType script tags and the OpenType language tags.
+ */
+declare function otTagsFromScriptAndLanguage(script: string, language: string): {
+  scriptTags: string[];
+  languageTags: string[];
+};
+/**
+ * Convert an OpenType script tag and an OpenType language tag to a HarfBuzz script (ISO 15924) and a HarfBuzz language (BCP 47).
+ * @param scriptTag An OpenType script tag.
+ * @param languageTag An OpenType language tag.
+ * @returns An object with the HarfBuzz script and the HarfBuzz language.
+ */
+declare function otTagsToScriptAndLanguage(scriptTag: string, languageTag: string): {
+  script: string | undefined;
+  language: string | undefined;
+};
 //#endregion
-export declare function initHarfBuzz(options?: { wasmBinary?: ArrayBuffer | Uint8Array; locateFile?: (f: string) => string }): Promise<void>;
-export { AxisFlags, AxisInfo, Blob, Buffer, BufferContentType, BufferFlag, BufferSerializeFlag, BufferSerializeFormat, ClusterLevel, Color, ColorLayer, ColorLine, ColorPalette, ColorPaletteFlags, ColorStop, Direction, DrawClosePathFunc, DrawCubicToFunc, DrawFuncs, DrawLineToFunc, DrawMoveToFunc, DrawQuadraticToFunc, Face, Feature, FeatureNameIds, Font, FontExtents, FontFuncs, GlyphClass, GlyphExtents, GlyphFlag, GlyphInfo, GlyphPosition, HarfBuzzModule, MetricsTag, NameEntry, PaintColorFunc, PaintColorGlyphFunc, PaintCompositeMode, PaintCustomPaletteColorFunc, PaintExtend, PaintFuncs, PaintImageFunc, PaintLinearGradientFunc, PaintPopClipFunc, PaintPopGroupFunc, PaintPopTransformFunc, PaintPushClipGlyphFunc, PaintPushClipRectangleFunc, PaintPushGroupFunc, PaintPushTransformFunc, PaintRadialGradientFunc, PaintSweepGradientFunc, PaletteColor, SvgPathCommand, TraceEntry, TracePhase, Variation, otTagToLanguage, otTagToScript, shape, shapeWithTrace, version, versionString };
+export { AxisFlags, AxisInfo, Blob, Buffer, BufferContentType, BufferFlag, BufferSerializeFlag, BufferSerializeFormat, ClusterLevel, Color, ColorLayer, ColorLine, ColorPalette, ColorPaletteFlags, ColorStop, Direction, DrawClosePathFunc, DrawCubicToFunc, DrawFuncs, DrawLineToFunc, DrawMoveToFunc, DrawQuadraticToFunc, Face, Feature, FeatureNameIds, Font, FontExtents, FontFuncs, GlyphClass, GlyphExtents, GlyphFlag, GlyphInfo, GlyphPosition, HarfBuzzModule, MetricsTag, NameEntry, PaintColorFunc, PaintColorGlyphFunc, PaintCompositeMode, PaintCustomPaletteColorFunc, PaintExtend, PaintFuncs, PaintImageFunc, PaintLinearGradientFunc, PaintPopClipFunc, PaintPopGroupFunc, PaintPopTransformFunc, PaintPushClipGlyphFunc, PaintPushClipRectangleFunc, PaintPushGroupFunc, PaintPushTransformFunc, PaintRadialGradientFunc, PaintSweepGradientFunc, PaletteColor, SvgPathCommand, TraceEntry, TracePhase, Variation, otTagToLanguage, otTagToScript, otTagsFromScriptAndLanguage, otTagsToScriptAndLanguage, shape, shapeWithTrace, version, versionString };

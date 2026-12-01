@@ -43,7 +43,7 @@ requests and transfer sizes.
 - `src/session.ts` — keeps unsaved work in the browser (IndexedDB) through a refresh or a closed tab.
 - `src/updates.ts` — notices a new deployment (via `/version.json`) while Margin is open and offers Reload.
 - `src/changelog.ts` — version and the in-app list of changes.
-- `src/vendor/harfbuzz/` — harfbuzzjs 1.6.3 (MIT) with an explicit init.
+- `src/vendor/harfbuzz/` — harfbuzzjs 1.6.4 (MIT) with an explicit init.
 - `public/` — wasm engines, fonts, spelling dictionary, welcome document.
 - `scripts/make-fonts.py` — builds the Chinese, Japanese, Korean, Indic and Southeast Asian fonts from Noto sources.
 - `scripts/make-welcome.mjs` — builds the welcome document (`public/welcome.pdf`) from `scripts/welcome/base.pdf`.

@@ -2070,7 +2070,7 @@ ON AN "AS IS" BASIS, AND THE COPYRIGHT HOLDER HAS NO OBLIGATION TO
 PROVIDE MAINTENANCE, SUPPORT, UPDATES, ENHANCEMENTS, OR MODIFICATIONS.
 
 ==============================================================================
-harfbuzzjs 1.6.3
+harfbuzzjs 1.6.4
 https://github.com/harfbuzz/harfbuzzjs
 
 Copyright (c) 2019-2026 The harfbuzzjs project authors

@@ -46,7 +46,7 @@ Margin is a browser PDF editor (PDFium-wasm + HarfBuzz, Vite + TypeScript) deliv
 - `src/updates.ts` — checks `/version.json` (emitted by `vite.config.ts` from the changelog, `no-cache`) when the tab
   regains focus and every 30 min; marks the version button and offers Reload.
 - `src/changelog.ts` — `CHANGELOG` and `VERSION` (shown in the app).
-- `src/vendor/harfbuzz/` — harfbuzzjs 1.6.3 with one change (explicit init); see its README.
+- `src/vendor/harfbuzz/` — harfbuzzjs 1.6.4 with one change (explicit init); see its README.
 - `public/` — pdfium.wasm, harfbuzz.wasm, fonts, spelling dictionary, welcome.pdf (content-hashed into `web/a/`).
 - `site/` — favicon and home-screen icons ("M." in Fraunces ExtraBold as outlines), `og.png` (link preview, made by
   `scripts/make-og.mjs`) and the static About page `about/index.html`, copied to the site root by `scripts/web.mjs`.
