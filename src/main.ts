@@ -16,6 +16,7 @@ import { Bookmarks } from "./ui/bookmarks";
 import { compressDialog } from "./ui/compress";
 import { Crop } from "./ui/crop";
 import { menuOpen, openMenu } from "./ui/ctxmenu";
+import { fingerPress, isFinger } from "./ui/gesture";
 import { sameColor, toast, rgbCss, icon, $, PALETTES, modal, $$, h } from "./ui/dom";
 import { exportImagesDialog } from "./ui/exportimg";
 import {
@@ -98,14 +99,6 @@ type FreeTextRibbonStyle = {
   ftBorder: RGBA | null;
   textFont: string;
 };
-
-/** A pending touch long-press that will open a context menu if the finger stays put. */
-interface LongPress {
-  t: number;
-  x: number;
-  y: number;
-  el: HTMLElement;
-}
 
 /** Boots the PDF engine and HarfBuzz, builds the whole UI and wires every control, then opens the welcome PDF. */
 async function main(): Promise<void> {
@@ -3792,48 +3785,35 @@ async function main(): Promise<void> {
       selectionMenu(rect.left + Math.min(rect.width, 40), rect.bottom + 4, frame);
     }
   });
-  let annotPress: LongPress | null = null;
+  // A long press with a finger on an object or link (Select): its menu. Markup lying on text is left to
+  // interact (a long press there selects the text).
   viewer.el.addEventListener(
     "pointerdown",
     (event) => {
-      if (event.pointerType !== "touch" || app.tool !== "select") return;
+      if (!isFinger(event) || app.tool !== "select") return;
       const box = (event.target as HTMLElement).closest<HTMLElement>("[data-k],.lbox");
       const pageEl = box?.closest<HTMLElement>(".page");
-      if (box && pageEl) {
-        const page = +pageEl.dataset.index!;
-        const key = box.dataset.k;
-        const link = box.classList.contains("lbox") ? +box.dataset.link! : -1;
-        annotPress = {
-          t: window.setTimeout(() => {
-            if (!annotPress || menuOpen()) return;
-            const { x, y } = annotPress;
-            annotPress = null;
-            if (link >= 0) linkMenu(page, link, x, y);
-            else if (key) {
-              selectForMenu(page, key);
-              selectionMenu(x, y);
-            }
-          }, 550),
-          x: event.clientX,
-          y: event.clientY,
-          el: box,
-        };
-      }
+      if (!box || !pageEl || box.matches(".still")) return;
+      const page = +pageEl.dataset.index!, key = box.dataset.k, link = box.classList.contains("lbox") ? +box.dataset.link! : -1;
+      const x = event.clientX, y = event.clientY;
+      fingerPress(event, {
+        long: () => {
+          if (menuOpen()) return;
+          if (link >= 0) linkMenu(page, link, x, y);
+          else if (key) {
+            selectForMenu(page, key);
+            selectionMenu(x, y);
+          }
+        },
+      });
     },
     true,
   );
-  /** Cancels the annotation long-press when the finger lifts or moves more than 10 px. */
-  const cancelAnnotPress = (event: PointerEvent) => {
-    if (
-      annotPress &&
-      (event.type !== "pointermove" || Math.hypot(event.clientX - annotPress.x, event.clientY - annotPress.y) > 10)
-    ) {
-      clearTimeout(annotPress.t);
-      annotPress = null;
-    }
+  interact.onObjectMenu = (page, key, x, y) => {
+    if (menuOpen()) return;
+    selectForMenu(page, key);
+    selectionMenu(x, y);
   };
-  for (const type of ["pointermove", "pointerup", "pointercancel"] as const)
-    viewer.el.addEventListener(type, cancelAnnotPress, true);
   /** The page thumbnail containing an element, if any. */
   const thumbOf = (el: EventTarget | null) => (el as Element | null)?.closest?.<HTMLElement>(".thumb");
   thumbs.list.addEventListener("contextmenu", (event) => {
@@ -3856,36 +3836,13 @@ async function main(): Promise<void> {
         pageAction("delete");
       }
   });
-  let thumbPress: LongPress | null = null;
+  // A long press with a finger on a page thumbnail: its menu.
   thumbs.list.addEventListener("pointerdown", (event) => {
-    if (event.pointerType !== "touch") return;
-    const thumb = thumbOf(event.target);
-    if (thumb) {
-      thumbPress = {
-        t: window.setTimeout(() => {
-          if (thumbPress && !menuOpen()) {
-            pageMenu(+thumbPress.el.dataset.index!, thumbPress.x, thumbPress.y, thumbPress.el);
-          }
-          thumbPress = null;
-        }, 550),
-        x: event.clientX,
-        y: event.clientY,
-        el: thumb,
-      };
-    }
+    const thumb = isFinger(event) ? thumbOf(event.target) : null;
+    if (!thumb) return;
+    const x = event.clientX, y = event.clientY;
+    fingerPress(event, { long: () => void (!menuOpen() && pageMenu(+thumb.dataset.index!, x, y, thumb)) });
   });
-  /** Cancels the thumbnail long-press when the finger lifts or moves more than 10 px. */
-  const cancelThumbPress = (event: PointerEvent) => {
-    if (
-      thumbPress &&
-      (event.type !== "pointermove" || Math.hypot(event.clientX - thumbPress.x, event.clientY - thumbPress.y) > 10)
-    ) {
-      clearTimeout(thumbPress.t);
-      thumbPress = null;
-    }
-  };
-  for (const type of ["pointermove", "pointerup", "pointercancel"] as const)
-    thumbs.list.addEventListener(type, cancelThumbPress);
   /** Whether keys and clipboard events belong to a text field (or the text editor is open). */
   const isTypingIn = (el: EventTarget | null): boolean =>
     !!(el as Element | null)?.closest?.("input,textarea,select,[contenteditable]") || !!interact.editor;

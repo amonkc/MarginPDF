@@ -1,5 +1,6 @@
 import { unionRect, ANNOT, FIELD } from '../engine/pdfium';
 import { TextSelection } from './textselect';
+import { fingerPress, isFinger, Doubles } from './gesture';
 import { normalizeRuns, decodeRichText, colorHex, hexToRgba, applySpanStyle, richToHtml, richFromPlain, writeRichText, htmlToRich, plainText } from '../engine/richtext';
 import { loadFont, fontCss, removeObjects, parseStyleCode, styleCode, writeText, loadFace, needsShaping, removeById, drawFieldAppearance, resolveFace, guessFontKey, replaceObjectText, fontByKey } from '../engine/text';
 import { toast, rgbCss, modal, svg, h, icon } from './dom';
@@ -78,6 +79,8 @@ const parseHexColor = (hex: string): RGBA => {
   return [n >> 16 & 255, n >> 8 & 255, n & 255, 255];
 };
 const dist = (a: Pt, b: Pt): number => Math.hypot(a.x - b.x, a.y - b.y);
+/** The form field each field control (on a page's live layer) currently stands for. */
+const fieldOf = new WeakMap<HTMLElement, FieldInfo>();
 
 /**
  * Pointer handling for every page tool: builds each page's overlay for the current tool and dispatches
@@ -93,6 +96,9 @@ class Interact {
   };
   onNoteCreated: (page: number, index: number) => void = () => {
   };
+  /** A long press on an object that a finger can't drag (markup): select it and open its menu at (x, y). */
+  onObjectMenu: (page: number, key: string, x: number, y: number) => void = () => {
+  };
   /** Ctrl/Cmd+B/I/U ("b" | "i" | "u") or Ctrl/Cmd+Shift+X ("x") inside the editor */
   onFormatKey: (key: string) => void = () => {
   };
@@ -105,8 +111,8 @@ class Interact {
   texts: TextSelection;
   links: Links | null = null;
   forms: Forms | null = null;
-  /** previous pointer-down, for double-click detection */
-  lastDown: { t: number; x: number; y: number; page: number } | null = null;
+  /** double clicks and double taps on the pages */
+  doubles = new Doubles();
   onImage: () => void = () => {
   };
   constructor(app: App, viewer: Viewer) {
@@ -127,24 +133,14 @@ class Interact {
   refreshOverlays(): void {
     for (const pv of this.v.views) this.v.overlayOf(pv);
   }
-  /** Rebuilds a page's overlay for the current tool (left alone while an editor is open on that page). */
+  /**
+   * Rebuilds a page's overlay for the current tool (left alone while an editor is open on that page). The form
+   * field controls on the live layer are brought up to date, never recreated: one being typed in keeps its text,
+   * caret and focus (on a phone the keyboard opening resizes and redraws the page).
+   */
   overlay(pv: PageView): void {
     if (this.editor?.pv === pv || this.textbox?.open?.pv === pv) return;
-    // A form field being typed in survives the redraw: same field, same text, same caret, still focused (on a
-    // phone the keyboard opening resizes and redraws the page, which would otherwise close the keyboard again).
-    const active = document.activeElement as HTMLInputElement | null;
-    const typing = active && pv.ov.contains(active) && active.dataset.field ? { field: active.dataset.field, value: active.value, from: active.selectionStart, to: active.selectionEnd } : null;
     this.overlayBuild(pv);
-    if (typing) {
-      const again = pv.ov.querySelector<HTMLInputElement>(`[data-field="${typing.field}"]`);
-      if (again) {
-        again.value = typing.value;
-        again.focus({ preventScroll: true });
-        try {
-          again.setSelectionRange(typing.from, typing.to);
-        } catch {}
-      }
-    }
   }
   overlayBuild(pv: PageView): void {
     pv.ov.replaceChildren();
@@ -152,12 +148,13 @@ class Interact {
     const tool = this.app.tool;
     if (tool === "select") {
       // Objects to select; on top of them, links to follow and form fields to fill.
-      if (this.arrange && !this.arrange.overlay(pv)) return;
+      if (this.arrange && !this.arrange.overlay(pv)) return this.fieldControls(pv, false);
       this.links?.overlay(pv, false);
-      this.fieldControls(pv);
+      this.fieldControls(pv, true);
       this.texts.draw(pv);
       return;
     }
+    this.fieldControls(pv, false);
     if (tool === "crop") {
       this.crop?.overlay(pv);
       return;
@@ -182,68 +179,102 @@ class Interact {
       this.arrange?.overlay(pv, false);
     }
   }
-  /** Live HTML controls over the page's form fields (Select tool): text inputs, toggles, selects, "Sign here". */
-  fieldControls(pv: PageView): void {
-    for (const field of this.v.fieldsOf(pv)) {
-      const box = pv.tf.box(field.rect), place = { left: box.x + "px", top: box.y + "px", width: box.w + "px", height: box.h + "px" }, mutateField = (label: string, fn: () => unknown) => this.app.mutate(label, { pages: [pv.index] }, fn).catch((err: Error) => toast(err.message, "err"));
-      if (field.type === FIELD.TEXT) {
-        const fontSize = Math.max(9, Math.min(box.h * 0.62, 18)) + "px", input = field.multiline ? h("textarea", { class: "fld", "data-field": String(field.index), "aria-label": field.name || "Text field", disabled: field.readOnly, style: { ...place, fontSize } }) : h("input", { class: "fld", type: "text", "data-field": String(field.index), "aria-label": field.name || "Text field", disabled: field.readOnly, style: { ...place, fontSize } });
-        input.value = field.value;
-        input.addEventListener("pointerdown", (e: Event) => e.stopPropagation());
-        input.addEventListener("keydown", (e: Event) => {
-          if ((e as KeyboardEvent).key === "Enter" && !field.multiline) input.blur();
-          e.stopPropagation();
-        });
-        input.addEventListener("change", () => {
-          const value = input.value;
-          this.app.mutate("Fill field", { pages: [pv.index] }, async () => {
-            this.app.doc.setFieldText(pv.index, field.index, value);
-            // complex scripts (e.g. Thai) need an appearance drawn with a shaping font
-            if (needsShaping(value)) await drawFieldAppearance(this.app.doc, pv.index, field.index, value);
-          }).catch((err: Error) => toast(err.message, "err"));
-        });
-        pv.ov.append(input);
-      } else if (field.type === FIELD.CHECKBOX || field.type === FIELD.RADIO) {
-        const toggle = h("button", { class: "fld toggle", type: "button", role: field.type === FIELD.RADIO ? "radio" : "checkbox", "aria-checked": String(field.checked), "aria-label": field.name || "Option", disabled: field.readOnly, style: place });
-        toggle.addEventListener("pointerdown", (e: Event) => e.stopPropagation());
-        toggle.addEventListener("click", () => mutateField(field.type === FIELD.RADIO ? "Choose option" : "Toggle checkbox", () => this.app.doc.clickField(pv.index, field.index)));
-        pv.ov.append(toggle);
-      } else if (field.type === FIELD.SIGNATURE) {
+  /**
+   * Live HTML controls over the page's form fields (Select tool, `show`): text inputs, toggles, selects, "Sign
+   * here". Each control stays as long as its field does (same kind), and is only moved and updated; the one with
+   * the focus keeps what is typed in it. Without `show` they are removed.
+   */
+  fieldControls(pv: PageView, show: boolean): void {
+    const old = new Map<string, HTMLElement>();
+    for (const el of pv.live.querySelectorAll<HTMLElement>(":scope > .fld")) old.set(el.dataset.field!, el);
+    if (show) for (const field of this.v.fieldsOf(pv)) {
+      if (field.type === FIELD.SIGNATURE) {
         const center = { x: (field.rect.l + field.rect.r) / 2, y: (field.rect.b + field.rect.t) / 2 };
         // already signed (a stamp covers the field's centre) or read-only: no button
         if (this.v.annotsOf(pv).some((a: AnnotInfo) => a.subtype === ANNOT.STAMP && a.rect.l <= center.x && a.rect.r >= center.x && a.rect.b <= center.y && a.rect.t >= center.y) || field.readOnly) continue;
-        const button = h("button", { class: "fld sigfld", type: "button", "aria-label": `Sign “${field.name || "signature"}”`, title: "Click to sign", style: place }, h("span", { text: "Sign here" }));
-        button.addEventListener("pointerdown", (e: Event) => e.stopPropagation());
-        button.addEventListener("click", () => this.signField(pv, field.rect));
-        pv.ov.append(button);
-      } else if (field.type === FIELD.COMBO || field.type === FIELD.LIST) {
-        const select = h("select", { class: "fld", "aria-label": field.name || "Choice", disabled: field.readOnly, style: place }, ...field.options.map((opt: FieldInfo["options"][number], i: number) => h("option", { value: String(i), text: opt.label, selected: opt.selected })));
-        select.addEventListener("pointerdown", (e: Event) => e.stopPropagation());
-        select.addEventListener("change", () => mutateField("Choose option", () => this.app.doc.selectOption(pv.index, field.index, +select.value)));
-        pv.ov.append(select);
+      } else if (!([FIELD.TEXT, FIELD.CHECKBOX, FIELD.RADIO, FIELD.COMBO, FIELD.LIST] as number[]).includes(field.type)) continue;
+      const key = String(field.index), kind = [field.type, !!field.multiline, !!field.readOnly, field.type === FIELD.COMBO || field.type === FIELD.LIST ? field.options.map((o) => o.label).join("\u0001") : ""].join("|");
+      let el = old.get(key);
+      old.delete(key);
+      if (el && el.dataset.kind !== kind && el !== document.activeElement) {
+        el.remove();
+        el = undefined;
       }
+      if (!el) {
+        el = this.fieldControl(pv, field);
+        el.dataset.field = key;
+        el.dataset.kind = kind;
+        pv.live.append(el);
+      }
+      fieldOf.set(el, field);
+      const box = pv.tf.box(field.rect);
+      Object.assign(el.style, { left: box.x + "px", top: box.y + "px", width: box.w + "px", height: box.h + "px" });
+      if (field.type === FIELD.TEXT) el.style.fontSize = Math.max(9, Math.min(box.h * 0.62, 18)) + "px";
+      if (el === document.activeElement) continue;
+      if (field.type === FIELD.TEXT) (el as HTMLInputElement).value = field.value;
+      else if (field.type === FIELD.CHECKBOX || field.type === FIELD.RADIO) el.setAttribute("aria-checked", String(field.checked));
+      else if (field.type === FIELD.COMBO || field.type === FIELD.LIST) field.options.forEach((opt, i) => ((el as HTMLSelectElement).options[i].selected = opt.selected));
     }
+    for (const el of old.values()) el.remove();
+  }
+  /** A new control for a form field (see fieldControls); its handlers read the field it currently stands for. */
+  fieldControl(pv: PageView, initial: FieldInfo): HTMLElement {
+    const field = () => fieldOf.get(el) || initial, mutateField = (label: string, fn: () => unknown) => this.app.mutate(label, { pages: [pv.index] }, fn).catch((err: Error) => toast(err.message, "err"));
+    let el: HTMLElement;
+    if (initial.type === FIELD.TEXT) {
+      const input = initial.multiline ? h("textarea", { class: "fld", "aria-label": initial.name || "Text field", disabled: initial.readOnly }) : h("input", { class: "fld", type: "text", "aria-label": initial.name || "Text field", disabled: initial.readOnly });
+      el = input;
+      input.addEventListener("keydown", (e: Event) => {
+        if ((e as KeyboardEvent).key === "Enter" && !field().multiline) input.blur();
+        e.stopPropagation();
+      });
+      input.addEventListener("change", () => {
+        const value = input.value, index = field().index;
+        this.app.mutate("Fill field", { pages: [pv.index] }, async () => {
+          this.app.doc.setFieldText(pv.index, index, value);
+          // complex scripts (e.g. Thai) need an appearance drawn with a shaping font
+          if (needsShaping(value)) await drawFieldAppearance(this.app.doc, pv.index, index, value);
+        }).catch((err: Error) => toast(err.message, "err"));
+      });
+    } else if (initial.type === FIELD.CHECKBOX || initial.type === FIELD.RADIO) {
+      el = h("button", { class: "fld toggle", type: "button", role: initial.type === FIELD.RADIO ? "radio" : "checkbox", "aria-label": initial.name || "Option", disabled: initial.readOnly });
+      el.addEventListener("click", () => mutateField(field().type === FIELD.RADIO ? "Choose option" : "Toggle checkbox", () => this.app.doc.clickField(pv.index, field().index)));
+    } else if (initial.type === FIELD.SIGNATURE) {
+      el = h("button", { class: "fld sigfld", type: "button", "aria-label": `Sign “${initial.name || "signature"}”`, title: "Click to sign" }, h("span", { text: "Sign here" }));
+      el.addEventListener("click", () => this.signField(pv, field().rect));
+    } else {
+      const select = h("select", { class: "fld", "aria-label": initial.name || "Choice", disabled: initial.readOnly }, ...initial.options.map((opt: FieldInfo["options"][number], i: number) => h("option", { value: String(i), text: opt.label })));
+      el = select;
+      select.addEventListener("change", () => mutateField("Choose option", () => this.app.doc.selectOption(pv.index, field().index, +select.value)));
+    }
+    el.addEventListener("pointerdown", (e: Event) => e.stopPropagation());
+    return el;
   }
   /**
-   * Select tool: a press on page text (not on an annotation or picture, or on a highlight or other markup)
-   * starts selecting text, and a click there still selects the markup; anywhere else, objects are selected.
+   * Select tool (see docs/gestures.md). Mouse: a press on page text (not on an annotation or picture, or on a
+   * highlight or other markup) starts selecting text, and a click there still selects the markup; anywhere else,
+   * objects are selected. Finger: on page text (markup included) a long press selects a word and a tap clears the
+   * selection or selects the markup; elsewhere a tap on empty space clears the selection, and objects are
+   * picked up and dragged straight away. A swipe on text or empty space scrolls.
    */
   selectDown(e: PointerEvent, pv: PageView, drag: (ev: PointerEvent, view: PageView, move: DragFn, up: DragFn) => void): void {
     const arrange = this.arrange;
     if (!arrange) return;
-    // A finger on page text: long-press selects it (see TextSelection.touchDown); otherwise it scrolls.
-    if (!arrange.cropping && e.pointerType === "touch") {
-      const r = pv.ov.getBoundingClientRect(), hit = arrange.stackAt(pv, e.clientX - r.left, e.clientY - r.top)[0];
-      if ((!hit || hit.fixed) && this.texts.textAt(pv, this.v.toPage(pv, e))) {
-        this.texts.touchDown(e, pv);
-        if (!hit) {
-          if (arrange.sel) arrange.clear();
-          return;
-        }
-      }
+    const r = pv.ov.getBoundingClientRect(), hit = arrange.cropping ? undefined : arrange.stackAt(pv, e.clientX - r.left, e.clientY - r.top)[0];
+    if (!arrange.cropping && isFinger(e) && (!hit || hit.fixed)) {
+      const onText = this.texts.textAt(pv, this.v.toPage(pv, e));
+      fingerPress(e, {
+        tap: () => {
+          this.texts.clear();
+          if (hit) arrange.selectKey(pv, hit.key);
+          else if (arrange.sel) arrange.clear();
+        },
+        // on text, the word; on markup elsewhere, its menu
+        long: onText ? () => this.texts.hold(pv, e) : hit ? () => this.onObjectMenu(pv.index, hit.key, e.clientX, e.clientY) : undefined,
+      });
+      return;
     }
-    if (!arrange.cropping && e.pointerType !== "touch" && !(e.shiftKey || e.ctrlKey || e.metaKey || e.altKey)) {
-      const r = pv.ov.getBoundingClientRect(), hit = arrange.stackAt(pv, e.clientX - r.left, e.clientY - r.top)[0];
+    if (!arrange.cropping && !isFinger(e) && !(e.shiftKey || e.ctrlKey || e.metaKey || e.altKey)) {
       if ((!hit || hit.fixed) && this.texts.textAt(pv, this.v.toPage(pv, e))) {
         if (arrange.sel) arrange.clear();
         this.texts.down(e, pv, drag, () => {
@@ -272,20 +303,17 @@ class Interact {
     if (!pv || (e.target as HTMLElement).closest(".editor")) return;
     // A finger on the page: no compatibility mouse events afterwards (their mousedown, landing beside an editor
     // that a tap just opened, would take the focus and the keyboard away from it). Scrolling is unaffected.
-    if (e.pointerType === "touch" && this.app.tool !== "select") e.preventDefault();
+    // (Not with Select: there a tap on the page takes the focus out of a form field, which closes the keyboard.)
+    if (isFinger(e) && this.app.tool !== "select") e.preventDefault();
     if (this.editor) {
       // With a finger, only a tap (not a scroll) finishes editing.
-      if (e.pointerType === "touch") onTap(e, pv.ov, () => this.editor && this.commitEditor());
+      if (isFinger(e)) fingerPress(e, { tap: () => this.editor && this.commitEditor() });
       else this.commitEditor();
       return;
     }
-    const tool = this.app.tool, at = this.v.toPage(pv, e), now = performance.now(), prev = this.lastDown;
-    this.lastDown = { t: now, x: e.clientX, y: e.clientY, page: pv.index };
+    const tool = this.app.tool, at = this.v.toPage(pv, e);
     // A second click in the same spot (no modifier keys: Shift/Ctrl/Alt-clicks select) is a double-click.
-    if (tool === "select" && prev && prev.page === pv.index && now - prev.t < 450 && Math.hypot(e.clientX - prev.x, e.clientY - prev.y) < 6 && !(e.shiftKey || e.ctrlKey || e.metaKey || e.altKey)) {
-      this.lastDown = null;
-      if (this.dbl(e)) return;
-    }
+    if (this.doubles.is(e, pv.index) && tool === "select" && !(e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) && this.dbl(e)) return;
     const drag = (ev: PointerEvent, view: PageView, move: DragFn, up: DragFn) => this.drag(ev, view, move, up);
     switch (tool) {
       case "select":
@@ -304,7 +332,7 @@ class Interact {
       case "line":
         return this.lineDown(e, pv);
       case "stamp":
-        return this.stampDown(pv, at);
+        return this.placeDown(e, () => this.stampDown(pv, at));
       case "redact":
         return this.redactDown(e, pv);
       case "form":
@@ -313,14 +341,19 @@ class Interact {
       case "textbox":
         return this.textbox?.down(e, pv, drag);
       case "note":
-        return this.noteDown(pv, at);
+        return this.placeDown(e, () => this.noteDown(pv, at));
       case "sign":
-        return this.signDown(pv, at);
+        return this.placeDown(e, () => this.signDown(pv, at));
       case "image":
         return this.imageDown(e, pv);
       case "crop":
         return this.crop?.down(e, pv);
     }
+  }
+  /** Note, stamp and signature: a click places one; with a finger, a tap does (a swipe scrolls instead). */
+  placeDown(e: PointerEvent, place: () => Promise<void>): void | Promise<void> {
+    if (!isFinger(e)) return place();
+    fingerPress(e, { tap: () => void place() });
   }
   /**
    * Form field and Link tools: the selected one's handles resize it; a field or link is moved by dragging and
@@ -792,20 +825,26 @@ class Interact {
       const run = runs.find((r) => keyOf(r) === frame.dataset.k);
       if (run) return arrange.press(e, pv, frame.dataset.k!, () => this.editRun(pv, run.objs[0].index));
     }
-    const boxEl = target.closest<HTMLElement>(".tbox");
-    // (A finger on other text may be scrolling: the picked-up text stays until a tap.)
-    if (arrange?.sel && !(boxEl && e.pointerType === "touch")) arrange.clear();
+    const boxEl = target.closest<HTMLElement>(".tbox"), objIndex = boxEl ? +boxEl.dataset.obj! : -1, run = boxEl ? runs.find((r) => r.objs[0].index === objIndex) : undefined;
+    if (isFinger(e)) {
+      // A finger scrolls the page; a tap edits the text under it (the editor's grip moves it), or on an empty
+      // spot starts new text. Text picked up stays until then.
+      const at = this.v.toPage(pv, e);
+      fingerPress(e, {
+        tap: () => {
+          if (arrange?.sel) arrange.clear();
+          if (run) this.editRun(pv, objIndex);
+          else if (!boxEl) this.openNewEditor(pv, at);
+        },
+      });
+      return;
+    }
+    if (arrange?.sel) arrange.clear();
     if (!boxEl) return this.addTextDown(e, pv);
     e.preventDefault();
-    const objIndex = +boxEl.dataset.obj!, run = runs.find((r) => r.objs[0].index === objIndex);
     if (!run) return;
     if (!arrange) return this.editRun(pv, objIndex);
     // With a mouse or pen: drag to move, click to edit.
-    if (e.pointerType === "touch") {
-      // A finger on text scrolls the page; a tap edits it (the editor's grip moves it).
-      onTap(e, pv.ov, () => this.editRun(pv, objIndex));
-      return;
-    }
     arrange.press(e, pv, keyOf(run), () => this.editRun(pv, objIndex), false);
   }
   /** Opens the editor on the text run starting with page object `objIndex` (a paragraph, a line or added text). */
@@ -865,11 +904,11 @@ class Interact {
   openEditor(pv: PageView, target: EditorTarget, bounds: Rect | null): void {
     const rd = target.rd, el = h("div", { class: "editor rich", contenteditable: "true", spellcheck: "true", role: "textbox", "aria-multiline": "true", "aria-label": "Text" });
     el.innerHTML = richToHtml(rd, (size: number) => size * target.scale * this.v.zoom, (key: string) => fontCss(fontByKey(key)));
-    pv.ov.append(el);
+    pv.live.append(el);
     const firstSpan: Partial<Run> = rd.paras[0]?.[0] || {};
     this.editor = { pv, el, ...target, fontKey: rd.font, size: rd.size, color: hexToRgba(rd.color), align: rd.align, lh: rd.lh, style: { bold: !!firstSpan.b, italic: !!firstSpan.i, underline: !!firstSpan.u, strike: !!firstSpan.s }, bounds } as EditorState;
     this.editor.grip = this.editorGrip(this.editor);
-    pv.ov.append(this.editor.grip);
+    pv.live.append(this.editor.grip);
     try {
       document.execCommand("styleWithCSS", false, "false");
       document.execCommand("defaultParagraphSeparator", false, "div");
@@ -1178,7 +1217,7 @@ class Interact {
     patch.getContext("2d")!.drawImage(full, x, y, w, hgt, 0, 0, w, hgt);
     patch.className = "edpatch";
     Object.assign(patch.style, { left: x / sx + "px", top: y / sy + "px", width: w / sx + "px", height: hgt / sy + "px" });
-    pv.ov.prepend(patch);
+    pv.live.prepend(patch);
     editor.patch = patch;
   }
   /** The page-space move made with the editor's grip, or null. */
@@ -1301,20 +1340,6 @@ class Interact {
   }
 }
 
-/**
- * Runs `tap` when the pointer is lifted without moving (more than 8 px) and without the browser taking it over
- * to scroll the page: what counts as a tap for a finger.
- */
-function onTap(e: PointerEvent, el: HTMLElement, tap: () => void): void {
-  const x = e.clientX, y = e.clientY;
-  const done = (ev: PointerEvent) => {
-    el.removeEventListener("pointerup", done);
-    el.removeEventListener("pointercancel", done);
-    if (ev.type !== "pointercancel" && Math.hypot(ev.clientX - x, ev.clientY - y) <= 8) tap();
-  };
-  el.addEventListener("pointerup", done);
-  el.addEventListener("pointercancel", done);
-}
 /** Font faces (FontFace_ keys) already loaded for the editor. */
 const loadedFaces = /* @__PURE__ */ new Set<string>();
 /** The first non-empty text node inside `el`. */

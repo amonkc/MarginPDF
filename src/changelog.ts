@@ -10,6 +10,15 @@ export interface ChangelogEntry {
 /** Release history shown by the version button, newest first. */
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.52.0",
+    date: "2026-12-01",
+    notes: [
+      "Touch and mouse work the same way in every tool. Taps, long presses, double taps and drags are now recognised in one place, so a tool can no longer treat a finger differently from the others.",
+      "The text editor, the text box editor and form fields stay put while the page redraws (for example when the phone keyboard opens), so they keep the focus and what you typed.",
+      "On phones: scrolling no longer clears what you selected, and only a tap does. A swipe on a highlight scrolls the page. A small wobble of the finger no longer nudges an object or field instead of tapping it. A note, stamp or signature is placed on a tap, so swiping with the tool doesn’t place one. Double taps allow a little more room between the two taps, and every long press takes half a second.",
+    ],
+  },
+  {
     version: "2.51.4",
     date: "2026-12-01",
     notes: ["Fixed: on phones, tapping a form field showed the keyboard for a moment and then closed it, so you couldn’t fill the form in. The keyboard opening redrew the page under the field; now it doesn’t, and a field being typed in keeps its focus through any redraw."],
@@ -695,6 +704,6 @@ const CHANGELOG: ChangelogEntry[] = [
   },
 ];
 /** Current app version (matches the newest CHANGELOG entry). */
-const VERSION = "2.51.4";
+const VERSION = "2.52.0";
 
 export { CHANGELOG, VERSION };

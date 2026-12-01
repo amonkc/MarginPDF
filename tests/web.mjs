@@ -41,7 +41,7 @@ console.log('spell check (dictionary):', kb(bytes)); reset();
 await page.keyboard.press('Escape');
 await page.evaluate(async () => { const { app } = window.__margin; app.settings.textFont = 'kanit'; });
 await page.keyboard.press('t'); const g = await page.locator('.page[data-index="0"]').boundingBox();
-await page.mouse.click(g.x + 100, g.y + 700); await page.waitForTimeout(400); await page.keyboard.type('สวัสดี'); await page.mouse.click(g.x + 20, g.y + 20); await page.waitForTimeout(2000);
+await page.mouse.click(g.x + 100, g.y + 700); await page.waitForTimeout(400); await page.keyboard.type('สวัสดี'); await page.mouse.click(g.x + 20, g.y + 760); // (beside the new text: spell check may have scrolled the page's top away) await page.waitForTimeout(2000);
 console.log('first Thai text in a new font:', kb(bytes), Object.keys(sizes).filter((k) => /fonts\//.test(k)).join(', ')); reset();
 // save: a normal download
 await page.keyboard.press('v');

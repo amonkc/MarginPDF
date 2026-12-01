@@ -1,3 +1,4 @@
+import { moveSlop } from './gesture';
 import { unionRect, ANNOT, ANNOT_NAMES, isTextMarkup, Affine } from '../engine/pdfium';
 import { decodeRichText, writeRichText } from '../engine/richtext';
 import { removeObjects, removeById, renderFreeText } from '../engine/text';
@@ -185,7 +186,7 @@ class Arrange {
     // Back to front, so the hover title is the item in front.
     if (boxes) for (const item of [...items].sort((a, b) => a.z - b.z)) {
       const box = pv.tf.box(item.bounds);
-      pv.ov.append(h("div", { class: "obox", "data-k": item.key, title: item.label, style: { left: box.x - 2 + "px", top: box.y - 2 + "px", width: box.w + 4 + "px", height: box.h + 4 + "px" } }));
+      pv.ov.append(h("div", { class: "obox" + (item.fixed ? " still" : ""), "data-k": item.key, title: item.label, style: { left: box.x - 2 + "px", top: box.y - 2 + "px", width: box.w + 4 + "px", height: box.h + 4 + "px" } }));
     }
     const sel = this.sel;
     if (!sel || sel.page !== pv.index) return true;
@@ -261,6 +262,14 @@ class Arrange {
       this.refresh();
       this.onChange();
     }
+  }
+  /** Selects one item on `pv` (unless it already is the selection). */
+  selectKey(pv: PageView, key: string): void {
+    if (this.sel?.page === pv.index && this.sel.key === key && !this.extra.length) return;
+    this.sel = { page: pv.index, key };
+    this.extra = [];
+    this.refresh();
+    this.onChange();
   }
   clear(): void {
     if (this.sel) {
@@ -389,12 +398,13 @@ class Arrange {
     ov.setPointerCapture(ev.pointerId);
     const start = pv.tf.box(item.bounds), startX = ev.clientX, startY = ev.clientY, pageW = pv.w * this.v.zoom, pageH = pv.h * this.v.zoom, others = this.itemsOf(pv).filter((it) => it !== item).map((it) => pv.tf.box(it.bounds)), snapXs = [0, pageW / 2, pageW, ...others.flatMap((b) => [b.x, b.x + b.w / 2, b.x + b.w])], snapYs = [0, pageH / 2, pageH, ...others.flatMap((b) => [b.y, b.y + b.h / 2, b.y + b.h])];
     let box: Box = { ...start }, moved = false;
+    const slop = moveSlop(ev);
     const guides = h("div", { class: "oguides" });
     ov.append(guides);
     const label = frameEl.querySelector(".olabel"), onMove = (e: PointerEvent) => {
       const dx = e.clientX - startX, dy = e.clientY - startY;
-      // Ignore jitter under 2 px until the drag has started.
-      if (!(!moved && Math.hypot(dx, dy) < 2)) {
+      // Ignore jitter (2 px for a mouse, 8 for a finger) until the drag has started: a press that stays within it is a click.
+      if (!(!moved && Math.hypot(dx, dy) < slop)) {
         moved = true;
         guides.replaceChildren();
         if (handle) {
@@ -491,10 +501,11 @@ class Arrange {
     ov.append(guides);
     const frames = [...ov.querySelectorAll<HTMLElement>(".oframe.multi, .ogroup")];
     let dx = 0, dy = 0, moved = false;
+    const slop = moveSlop(ev);
     const onMove = (e: PointerEvent) => {
       dx = e.clientX - startX;
       dy = e.clientY - startY;
-      if (!(!moved && Math.hypot(dx, dy) < 2)) {
+      if (!(!moved && Math.hypot(dx, dy) < slop)) {
         moved = true;
         guides.replaceChildren();
         if (!e.altKey) {

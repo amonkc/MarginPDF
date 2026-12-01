@@ -1,4 +1,4 @@
-version v2.51.4
+version v2.52.0
 pages [3,[612,792],[612,792],[612,792]]
 search Margin 2
 annots0 [[9,96,397,"246,214,74"],[1,520,680,"246,214,74"]]
@@ -120,4 +120,48 @@ editor on the baseline ["sarabun:true","noto-sans-sc:true","helv:true"]
 editor uses the real bold face ["400","400+700",true]
 phone text size [0,"Margin:36",true,"Margin:30"]
 phone form field keeps the keyboard fld,Amon
+gestures: rows 43
+gesture S-M1 ok
+gesture S-M2 ok
+gesture S-M3 ok
+gesture S-M4 ok
+gesture S-M5 ok
+gesture S-M6 ok
+gesture S-M7 ok
+gesture T-M1 ok
+gesture T-M2 ok
+gesture T-M3 ok
+gesture T-M4 ok
+gesture T-M5 ok
+gesture F-M1 ok
+gesture F-M2 ok
+gesture F-M3 ok
+gesture L-M1 ok
+gesture D-M1 ok
+gesture P-M1 ok
+gesture S-F1 ok
+gesture S-F2 ok
+gesture S-F3 ok
+gesture S-F4 ok
+gesture S-F5 ok
+gesture S-F6 ok
+gesture S-F7 ok
+gesture S-F8 ok
+gesture S-F9 ok
+gesture S-F10 ok
+gesture S-F11 ok
+gesture T-F1 ok
+gesture T-F2 ok
+gesture T-F3 ok
+gesture T-F4 ok
+gesture T-F5 ok
+gesture T-F6 ok
+gesture F-F1 ok
+gesture F-F2 ok
+gesture F-F3 ok
+gesture L-F1 ok
+gesture D-F1 ok
+gesture P-F1 ok
+gesture Z-F1 ok
+gesture X-F1 ok
 errors []

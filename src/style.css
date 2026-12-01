@@ -907,9 +907,18 @@ button {
   display: block;
 }
 .page .hits,
-.page .ov {
+.page .ov,
+.page .live {
   position: absolute;
   inset: 0;
+}
+/* editors and form fields: the layer lets the pointer through to the overlay, its contents don't */
+.page .live {
+  pointer-events: none;
+  touch-action: pan-x pan-y;
+}
+.page .live > :not(.edpatch) {
+  pointer-events: auto;
 }
 .page svg.preview {
   position: absolute;
@@ -939,9 +948,9 @@ button {
 .ov {
   touch-action: pan-x pan-y;
 }
-/* objects that a finger drags; empty page space still scrolls */
-.ov[data-tool=select] .obox,
-.ov .oframe,
+/* objects that a finger drags; empty page space, and markup lying on text (it can't be moved), still scroll */
+.ov[data-tool=select] .obox:not(.still),
+.ov .oframe:not(.still),
 .ov[data-tool=form] .fbox,
 .ov[data-tool=link] .lbox.edit {
   touch-action: none;

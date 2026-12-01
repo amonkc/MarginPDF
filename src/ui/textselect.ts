@@ -6,10 +6,12 @@ import type { App } from '../app';
 import type { Pt, Rect } from '../engine/types';
 import { ANNOT } from '../engine/pdfium';
 import { h, toast } from './dom';
+import { moveSlop } from './gesture';
+import type { Hold } from './gesture';
 
 import type { PageView, Viewer } from './viewer';
 
-type DragFn = (at: Pt) => void;
+type DragFn = (at: Pt, e: PointerEvent) => void;
 
 export type SelectedText = { page: number; rects: Rect[]; text: string };
 
@@ -37,11 +39,11 @@ class TextSelection {
    * selection), so a plain click still selects the markup under it or deselects.
    */
   down(e: PointerEvent, pv: PageView, drag: (ev: PointerEvent, view: PageView, move: DragFn, up: DragFn) => void, click: () => void): void {
-    const start = this.v.toPage(pv, e);
+    const start = this.v.toPage(pv, e), x0 = e.clientX, y0 = e.clientY, slop = moveSlop(e);
     let moved = false;
     this.clear();
-    drag(e, pv, (at) => {
-      if (!moved && Math.hypot(at.x - start.x, at.y - start.y) < 2) return;
+    drag(e, pv, (at, ev) => {
+      if (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) < slop) return;
       moved = true;
       // Past the end of a line or between lines there is no character under the pointer: keep what was selected.
       const { rects, text } = this.app.doc.selectionRects(pv.index, start, at);
@@ -56,52 +58,34 @@ class TextSelection {
   /** True while a finger is selecting text (the long-press menu of the browser is held back meanwhile). */
   touching = false;
   /**
-   * Touch: a long press on text selects the word under the finger; keep the finger down and drag to extend the
-   * selection. A finger that moves before the press is long enough scrolls the page as usual.
+   * Touch, after a long press on text (see gesture.ts): selects the word under the finger; keep the finger down
+   * and drag to extend the selection. Nothing (and the press ends) when there is no word there.
    */
-  touchDown(e: PointerEvent, pv: PageView): void {
-    const ov = pv.ov, x0 = e.clientX, y0 = e.clientY, start = this.v.toPage(pv, e), doc = this.app.doc;
-    let word: [number, number] | null = null;
+  hold(pv: PageView, e: PointerEvent): Hold | void {
+    const doc = this.app.doc, word = doc.wordAt(pv.index, this.v.toPage(pv, e));
+    if (!word) return;
     const show = (first: number, last: number) => {
       const { rects, text } = doc.rangeRects(pv.index, first, last);
       if (!rects.length) return;
       this.sel = { page: pv.index, rects, text };
       this.draw(pv);
     };
-    const timer = window.setTimeout(() => {
-      word = doc.wordAt(pv.index, start);
-      if (!word) return done();
-      this.touching = true;
-      show(word[0], word[1]);
-      navigator.vibrate?.(10);
-      this.onChange();
-    }, 450);
-    const onMove = (ev: TouchEvent) => {
-      const t = ev.touches[0];
-      if (!t) return;
-      if (!word) {
-        if (Math.hypot(t.clientX - x0, t.clientY - y0) > 8) done(); // scrolling
-        return;
-      }
-      ev.preventDefault(); // selecting: the page mustn't scroll
-      const r = ov.getBoundingClientRect(), [px, py] = pv.inv.apply(t.clientX - r.left, t.clientY - r.top), c = doc.charAt(pv.index, { x: px, y: py });
-      if (c >= 0) show(Math.min(word[0], c), Math.max(word[1], c));
-    };
-    const done = () => {
-      clearTimeout(timer);
-      ov.removeEventListener("touchmove", onMove);
-      window.removeEventListener("touchend", done);
-      window.removeEventListener("touchcancel", done);
-      if (this.touching) {
+    this.clear();
+    this.touching = true;
+    show(word[0], word[1]);
+    navigator.vibrate?.(10);
+    this.onChange();
+    return {
+      move: (x, y) => {
+        const r = pv.ov.getBoundingClientRect(), [px, py] = pv.inv.apply(x - r.left, y - r.top), c = doc.charAt(pv.index, { x: px, y: py });
+        if (c >= 0) show(Math.min(word[0], c), Math.max(word[1], c));
+      },
+      end: () => {
         // the browser's long-press menu may still be on its way
         window.setTimeout(() => (this.touching = false), 400);
         this.onChange();
-      }
+      },
     };
-    this.clear();
-    ov.addEventListener("touchmove", onMove, { passive: false });
-    window.addEventListener("touchend", done);
-    window.addEventListener("touchcancel", done);
   }
   /** Draws the selection on a page overlay (called again whenever the overlay is rebuilt). */
   draw(pv: PageView): void {

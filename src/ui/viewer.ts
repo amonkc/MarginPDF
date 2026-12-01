@@ -12,8 +12,14 @@ export type PageView = {
   /** the `.page` wrapper */
   wrap: HTMLElement;
   canvas: HTMLCanvasElement;
-  /** interactive overlay (tool boxes, editors, field controls) */
+  /** the tool's overlay (hit boxes, selection frames, text selection): rebuilt whenever the page or tool changes */
   ov: HTMLElement;
+  /**
+   * Things being used on the page, which a redraw must never destroy: the text editor and its grip, the text
+   * box editor, and the form field controls (reconciled, not recreated). Same box as `ov`, above it; the layer
+   * itself lets the pointer through.
+   */
+  live: HTMLElement;
   /** search hit highlights */
   hits: HTMLElement;
   /** preview layer for drags in progress */
@@ -183,9 +189,9 @@ class Viewer {
     this.views = [];
     const doc = this.app.doc;
     for (let i = 0; i < doc.pageCount; i++) {
-      const { w, h: pageH } = doc.pageSize(i), canvas = h("canvas", { class: "pdf", "aria-label": `Page ${i + 1}` }), hits = h("div", { class: "hits" }), preview = svg("svg", { class: "preview" }), ov = h("div", { class: "ov" }), wrap = h("div", { class: "page", "data-index": String(i) }, canvas, hits, preview, ov, h("span", { class: "pnum", text: `${i + 1}` }));
+      const { w, h: pageH } = doc.pageSize(i), canvas = h("canvas", { class: "pdf", "aria-label": `Page ${i + 1}` }), hits = h("div", { class: "hits" }), preview = svg("svg", { class: "preview" }), ov = h("div", { class: "ov" }), live = h("div", { class: "live" }), wrap = h("div", { class: "page", "data-index": String(i) }, canvas, hits, preview, ov, live, h("span", { class: "pnum", text: `${i + 1}` }));
       this.inner.append(wrap);
-      const view = this.makeView({ index: i, wrap, canvas, ov, hits, svg: preview, w, h: pageH, renderedAt: 0, dirty: true, visible: false });
+      const view = this.makeView({ index: i, wrap, canvas, ov, live, hits, svg: preview, w, h: pageH, renderedAt: 0, dirty: true, visible: false });
       this.views.push(view);
       this.io.observe(wrap);
     }

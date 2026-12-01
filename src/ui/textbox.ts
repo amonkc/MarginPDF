@@ -105,7 +105,7 @@ class TextBoxes {
       editor.style.height = "0px";
       editor.style.height = Math.max(box.h, editor.scrollHeight) + "px";
     };
-    pv.ov.append(editor);
+    pv.live.append(editor);
     autoHeight();
     editor.addEventListener("input", autoHeight);
     editor.addEventListener("pointerdown", (e) => e.stopPropagation());

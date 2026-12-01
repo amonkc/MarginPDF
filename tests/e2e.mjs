@@ -922,5 +922,190 @@ log('more button toggles its menu', toggles);
   await c.close();
 }
 
+// AP. what a press does: every row of docs/gestures.md, with a mouse on a desktop and a finger on a phone
+{
+  const fs = createRequire(import.meta.url)('fs');
+  const ids = fs.readFileSync(new URL('../docs/gestures.md', import.meta.url), 'utf8').split('\n').map((l) => /^\| ([A-Z]-[A-Z]\d+) \|.*\| (\S[^|]*?) \| [^|]+ \| [^|]+ \|[^|]+\|$/.exec(l)).filter(Boolean).map((m) => ({ id: m[1], mouse: m[2] === 'mouse' }));
+  const w = (ms) => new Promise((r) => setTimeout(r, ms));
+  const setup = async (phone) => {
+    const c = await b.newContext(phone ? { ...devices['Pixel 7'] } : { viewport: { width: 1280, height: 900 } }); const P = await c.newPage();
+    P.on('pageerror', (e) => errors.push('gestures: ' + e.message));
+    await P.goto(url); await P.waitForSelector('#boot', { state: 'detached', timeout: 90000 }); await w(500);
+    const E = (f, a) => P.evaluate(f, a);
+    const base = await E(() => window.__margin.app.undoStack.length);
+    const panels = () => E(() => ['#btn-pages', '#btn-comments'].map((b) => document.querySelector(b).getAttribute('aria-pressed')).join()), panels0 = await panels();
+    // points on a page (PDF coordinates) on screen, the first one scrolled to 40% of the viewer's height
+    const pts = async (page, list) => {
+      await E(([i, x, y]) => { const { viewer } = window.__margin; const pv = viewer.views[i], [, py] = pv.tf.apply(x, y), o = pv.ov.getBoundingClientRect(), v = viewer.el.getBoundingClientRect(); viewer.el.scrollTop += o.y + py - (v.y + v.height * 0.4); }, [page, ...list[0]]);
+      await w(400);
+      return E(([i, list]) => { const pv = window.__margin.viewer.views[i], o = pv.ov.getBoundingClientRect(); return list.map(([x, y]) => { const [px, py] = pv.tf.apply(x, y); return { x: o.x + px, y: o.y + py }; }); }, [page, list]);
+    };
+    const pt = async (page, x, y) => (await pts(page, [[x, y]]))[0];
+    const textPt = async (q, f = 0.5) => { const { page, r } = await E((q) => { const hit = window.__margin.app.doc.search(q)[0]; return { page: hit.page, r: hit.rects[0] }; }, q); return pt(page, r.l + (r.r - r.l) * f, (r.b + r.t) / 2); };
+    const annotPt = async (page, index) => { const r = await E(([p, i]) => window.__margin.app.doc.annots(p).find((a) => a.index === i).rect, [page, index]); return pt(page, (r.l + r.r) / 2, (r.b + r.t) / 2); };
+    const fieldPt = async (name) => { const r = await E((n) => { const { viewer } = window.__margin; return viewer.fieldsOf(viewer.views[1]).find((f) => f.name === n).rect; }, name); return pt(1, (r.l + r.r) / 2, (r.b + r.t) / 2); };
+    const fieldL = (name) => E((n) => { const { viewer } = window.__margin; viewer.views[1].fields = null; return Math.round(viewer.fieldsOf(viewer.views[1]).find((f) => f.name === n).rect.l); }, name);
+    const tool = (t) => E((t) => window.__margin.app.setTool(t), t).then(() => w(300));
+    const top = () => E(() => window.__margin.viewer.el.scrollTop);
+    const sel = () => E(() => window.__margin.arrange.sel?.key || null);
+    const has = (q) => E((q) => !!document.querySelector(q), q);
+    const reset = async () => {
+      for (let i = 0; i < 2; i++) { await P.keyboard.press('Escape'); await w(120); }
+      // panels back as they were (placing a note opens the comments)
+      await E((was) => ['#btn-pages', '#btn-comments'].forEach((b, i) => { const el = document.querySelector(b); if (el.getAttribute('aria-pressed') !== was.split(',')[i]) el.click(); }), panels0);
+      await E(async (base) => {
+        const { app, ix, arrange, viewer } = window.__margin;
+        if (ix.editor) ix.cancelEditor();
+        if (ix.textbox?.open) await ix.textbox.open.done(false);
+        app.setTool('select'); arrange.clear(); ix.texts.clear(); ix.doubles.forget();
+        while (app.undoStack.length > base) app.undo();
+        document.activeElement?.blur?.();
+        viewer.el.scrollTop = 0;
+      }, base);
+      await w(500);
+    };
+    return { c, P, E, pts, pt, textPt, annotPt, fieldPt, fieldL, tool, top, sel, has, reset };
+  };
+  const results = {};
+  // ---- mouse on a desktop
+  {
+    const S = await setup(false), { P, E, pts, pt, textPt, annotPt, fieldPt, fieldL, tool, sel, has } = S;
+    const click = async (p) => { await P.mouse.click(p.x, p.y); await w(500); };
+    const dbl = async (p) => { await P.mouse.dblclick(p.x, p.y); await w(600); };
+    const drag = async (p, dx, dy) => { await P.mouse.move(p.x, p.y); await P.mouse.down(); await P.mouse.move(p.x + dx, p.y + dy, { steps: 8 }); await P.mouse.up(); await w(700); };
+    const noteL = () => E(() => Math.round(window.__margin.app.doc.annots(0).find((a) => a.index === 1).rect.l));
+    const checks = {
+      'S-M1': async () => { await click(await annotPt(0, 1)); return (await sel()) === 'a1' && (await has('.oframe')) || 'selected ' + await sel(); },
+      'S-M2': async () => { const l = await noteL(); await drag(await annotPt(0, 1), 40, 20); return (await noteL()) - l > 10 || 'moved ' + ((await noteL()) - l); },
+      'S-M3': async () => {
+        const [a, z] = await pts(2, [[120, 300], [320, 250]]);
+        await P.keyboard.press('b'); await drag(a, z.x - a.x, z.y - a.y); await P.keyboard.type('Box'); await click(await pt(2, 400, 150));
+        await dbl(await pt(2, 200, 280)); return (await has('.live .ftedit')) || 'no text box editor';
+      },
+      'S-M4': async () => { const p = await textPt('Choose Text (T)', 0.02), q = await textPt('Choose Text (T)', 0.97); await drag(p, q.x - p.x, 0); const t = await E(() => window.__margin.ix.texts.sel?.text || ''); return /^Choose Text/.test(t) || 'selected ' + JSON.stringify(t); },
+      'S-M5': async () => { await dbl(await textPt('Draw and shapes')); return (await E(() => window.__margin.app.tool)) === 'edittext' && (await has('.live .editor')) || 'no editor'; },
+      'S-M6': async () => {
+        await E(async () => { const { app } = window.__margin; await app.mutate('imgs', { pages: [2] }, () => { for (const x of [120, 220]) app.doc.addImage(2, [40, 0, 0, 30, x, 230], { rgba: new Uint8ClampedArray(16).fill(90), w: 2, h: 2 }); }); });
+        const [a, z] = await pts(2, [[100, 300], [300, 210]]); await drag(a, z.x - a.x, z.y - a.y);
+        return (await E(() => window.__margin.arrange.selected().length)) === 2 || 'selected ' + await E(() => window.__margin.arrange.selected().length);
+      },
+      'S-M7': async () => { await click(await annotPt(0, 1)); await click(await pt(0, 515, 325)); return (await sel()) === null || 'still ' + await sel(); },
+      'T-M1': async () => { await tool('edittext'); await click(await textPt('Pages ', 0.3)); return /^(object|para)$/.test(await E(() => window.__margin.ix.editor?.kind)) && (await has('.live .editor')) || 'editor ' + await E(() => window.__margin.ix.editor?.kind); },
+      'T-M2': async () => { await tool('edittext'); const l = await E(() => window.__margin.app.doc.search('Russian')[0].rects[0].l); await drag(await textPt('Russian', 0.3), 60, 30); const d = await E((l) => window.__margin.app.doc.search('Russian')[0].rects[0].l - l, l); return d > 20 && !(await has('.editor')) || 'moved ' + Math.round(d); },
+      'T-M3': async () => { await tool('edittext'); await click(await pt(2, 300, 250)); return (await E(() => window.__margin.ix.editor?.kind)) === 'new' || 'no new text'; },
+      'T-M4': async () => { await tool('edittext'); const [a, z] = await pts(2, [[100, 250], [300, 250]]); await drag(a, z.x - a.x, 0); return (await E(() => Math.round(window.__margin.ix.editor?.rd.width || 0))) > 150 || 'width ' + await E(() => window.__margin.ix.editor?.rd.width); },
+      'T-M5': async () => { await tool('edittext'); await click(await textPt('Pages ', 0.3)); await P.keyboard.press('End'); await P.keyboard.type('Zq'); await click(await pt(0, 515, 325)); return !(await has('.editor')) && (await E(() => window.__margin.app.doc.search('Zq').length)) > 0 || 'not saved'; },
+      'F-M1': async () => { await tool('form'); await click(await fieldPt('email')); return (await has('.modal')) || 'no settings'; },
+      'F-M2': async () => { await tool('form'); const l = await fieldL('full_name'); await drag(await fieldPt('full_name'), 50, 20); return (await fieldL('full_name')) - l > 15 && !(await has('.modal')) || 'moved ' + ((await fieldL('full_name')) - l); },
+      'F-M3': async () => { await tool('form'); const [a, z] = await pts(2, [[120, 220], [280, 200]]); await drag(a, z.x - a.x, z.y - a.y); return (await has('.modal')) || 'no new field'; },
+      'L-M1': async () => { await E(async () => { const { app } = window.__margin; await app.mutate('link', { pages: [2] }, () => app.doc.addLink(2, { l: 100, b: 600, r: 250, t: 630 }, { uri: 'https://example.com/' })); }); await tool('link'); await click(await pt(2, 175, 615)); return (await has('.modal')) || 'no settings'; },
+      'D-M1': async () => { await tool('draw'); const n = await E(() => window.__margin.app.doc.annots(2).length); const [a] = await pts(2, [[150, 250]]); await drag(a, 80, 40); return (await E(() => window.__margin.app.doc.annots(2).length)) === n + 1 || 'no stroke'; },
+      'P-M1': async () => { await tool('note'); await click(await pt(2, 300, 250)); await w(300); const r = await E(() => { const { app, arrange } = window.__margin; const n = app.doc.annots(2).find((a) => a.subtype === 1); return [!!n, app.tool, arrange.sel?.key === 'a' + n?.index].join(); }); return r === 'true,select,true' || r; },
+    };
+    for (const { id, mouse } of ids) if (mouse) {
+      if (!checks[id]) { results[id] = 'no check'; continue; }
+      try { results[id] = await checks[id](); } catch (e) { results[id] = 'threw ' + e.message.split('\n')[0]; }
+      await S.reset();
+    }
+    for (const id of Object.keys(checks)) if (!ids.some((r) => r.id === id)) results[id] = 'not in the table';
+    await S.c.close();
+  }
+  // ---- a finger on a phone
+  {
+    const S = await setup(true), { c, P, E, pts, pt, textPt, annotPt, fieldPt, fieldL, tool, top, sel, has } = S;
+    const cdp = await c.newCDPSession(P), T = (type, list) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: list.map(([x, y], id) => ({ x, y, id })) });
+    const tap = async (p, after = 500) => { await T('touchStart', [[p.x, p.y]]); await T('touchEnd', []); await w(after); };
+    const fdrag = async (p, dx, dy, n = 10) => { await T('touchStart', [[p.x, p.y]]); for (let i = 1; i <= n; i++) { await T('touchMove', [[p.x + dx * i / n, p.y + dy * i / n]]); await w(16); } await T('touchEnd', []); await w(600); };
+    // a swipe up (the page scrolls down), or down near the end of the document
+    const swipe = (p, down = false) => fdrag(p, 0, down ? 160 : -160, 8);
+    const scrolled = (t0, t1) => Math.abs(t1 - t0) > 40;
+    const hold = async (p, ms = 750) => { await T('touchStart', [[p.x, p.y]]); await w(ms); };
+    const noteL = () => E(() => Math.round(window.__margin.app.doc.annots(0).find((a) => a.index === 1).rect.l));
+    const openOn = async (q) => { await tool('edittext'); await tap(await textPt(q, 0.2), 800); };
+    const checks = {
+      'S-F1': async () => { await tap(await annotPt(0, 1)); return (await sel()) === 'a1' || 'selected ' + await sel(); },
+      'S-F2': async () => { const l = await noteL(); await fdrag(await annotPt(0, 1), 50, 30); return (await noteL()) - l > 10 || 'moved ' + ((await noteL()) - l); },
+      'S-F3': async () => { await hold(await annotPt(0, 1)); await T('touchEnd', []); await w(300); return (await sel()) === 'a1' && (await has('.ctxmenu')) || 'menu ' + await has('.ctxmenu'); },
+      'S-F4': async () => { await tap(await annotPt(0, 1)); const p = await textPt('Choose Text (T)'), t0 = await top(); await swipe(p); return (await top()) > t0 + 40 && (await sel()) === 'a1' || 'scrolled ' + ((await top()) - t0) + ' selection ' + await sel(); },
+      'S-F5': async () => {
+        const p = await textPt('Choose Text (T)', 0.05), t0 = await top(); await hold(p, 700);
+        const word = await E(() => window.__margin.ix.texts.sel?.text || '');
+        for (let i = 1; i <= 6; i++) { await T('touchMove', [[p.x + i * 25, p.y]]); await w(30); } await T('touchEnd', []); await w(400);
+        const all = await E(() => window.__margin.ix.texts.sel?.text || '');
+        return word === 'Choose' && all.length > word.length && (await top()) === t0 || [word, all, (await top()) - t0].join('|');
+      },
+      'S-F6': async () => { const p = await textPt('Draw and shapes'); await tap(p, 120); await tap({ x: p.x + 5, y: p.y + 3 }, 700); return (await E(() => window.__margin.app.tool)) === 'edittext' && (await has('.live .editor')) || 'no editor'; },
+      'S-F7': async () => { await tap(await annotPt(0, 0)); return (await sel()) === 'a0' || 'selected ' + await sel(); },
+      'S-F8': async () => { const p = await annotPt(0, 0), t0 = await top(); await swipe(p); return (await top()) > t0 + 40 || 'scrolled ' + ((await top()) - t0); },
+      'S-F9': async () => { await tap(await annotPt(0, 1)); await tap(await pt(0, 515, 325)); return (await sel()) === null || 'still ' + await sel(); },
+      'S-F10': async () => { await tap(await annotPt(0, 1)); const p = await pt(0, 515, 325), t0 = await top(); await swipe(p); return (await top()) > t0 + 40 && (await sel()) === 'a1' || 'scrolled ' + ((await top()) - t0) + ' selection ' + await sel(); },
+      'S-F11': async () => {
+        await tap(await fieldPt('email'), 200);
+        const el = await E(() => { window.__gestureField = document.activeElement; return document.activeElement?.className; });
+        await P.setViewportSize({ width: 412, height: 520 }); await w(800);
+        await E(() => window.__margin.ix.refreshOverlays()); await w(200);
+        await P.keyboard.insertText('Amon'); await w(300);
+        const r = await E(() => [document.activeElement === window.__gestureField, document.activeElement?.value].join());
+        await P.setViewportSize(devices['Pixel 7'].viewport); await w(600);
+        return el === 'fld' && r === 'true,Amon' || [el, r].join('|');
+      },
+      'T-F1': async () => {
+        await openOn('Welcome to Margin'); const r = await E(() => { window.__gestureEditor = document.querySelector('.live .editor'); return [!!window.__gestureEditor, document.querySelectorAll('.live .edgrip').length, document.activeElement === window.__gestureEditor].join(); });
+        // the keyboard opening makes the window shorter and the pages redraw: the same editor keeps the focus
+        await P.setViewportSize({ width: 412, height: 520 }); await w(800); await E(() => window.__margin.ix.refreshOverlays()); await w(200);
+        const kept = await E(() => document.activeElement === window.__gestureEditor && window.__gestureEditor.isConnected);
+        await P.setViewportSize(devices['Pixel 7'].viewport); await w(600);
+        return r === 'true,1,true' && kept || r + ' kept ' + kept;
+      },
+      'T-F2': async () => { await tool('edittext'); const p = await textPt('Choose Text (T)'), t0 = await top(); await swipe(p); return (await top()) > t0 + 40 && !(await has('.editor')) || 'scrolled ' + ((await top()) - t0); },
+      'T-F3': async () => {
+        const r0 = await E(() => window.__margin.app.doc.search('Welcome to Margin')[0].rects[0]);
+        await openOn('Welcome to Margin');
+        const g = await E(() => { const r = document.querySelector('.edgrip').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+        await T('touchStart', [[g.x, g.y]]); await T('touchMove', [[g.x + 10, g.y + 12]]); await w(100);
+        const covered = await has('.live .edpatch');
+        for (let i = 2; i <= 10; i++) { await T('touchMove', [[g.x + i * 5, g.y + i * 12]]); await w(16); } await T('touchEnd', []); await w(300);
+        await tap(await pt(0, 515, 325), 1200);
+        const d = await E((r0) => { const r = window.__margin.app.doc.search('Welcome to Margin')[0].rects[0]; return [Math.round(r.l - r0.l), Math.round(r0.t - r.t)]; }, r0);
+        return covered && d[0] > 10 && d[1] > 30 && !(await has('.editor')) || ['covered ' + covered, 'moved ' + d].join('|');
+      },
+      'T-F4': async () => { await openOn('Welcome to Margin'); await tap(await pt(0, 515, 325), 900); return !(await has('.editor')) || 'still open'; },
+      'T-F5': async () => { await openOn('Welcome to Margin'); const p = await pt(0, 515, 325), t0 = await top(); await swipe(p); return (await top()) > t0 + 40 && (await has('.live .editor')) || 'scrolled ' + ((await top()) - t0) + ' open ' + await has('.editor'); },
+      'T-F6': async () => { await tool('edittext'); await tap(await pt(0, 515, 325), 700); return (await E(() => window.__margin.ix.editor?.kind)) === 'new' || 'no new text'; },
+      'F-F1': async () => { await tool('form'); await tap(await fieldPt('email')); return (await has('.modal')) || 'no settings'; },
+      'F-F2': async () => { await tool('form'); const l = await fieldL('full_name'); await fdrag(await fieldPt('full_name'), 40, 20); return (await fieldL('full_name')) - l > 10 && !(await has('.modal')) || 'moved ' + ((await fieldL('full_name')) - l); },
+      'F-F3': async () => { await tool('form'); const [a, z] = await pts(2, [[120, 220], [280, 200]]), t0 = await top(); await fdrag(a, z.x - a.x, z.y - a.y); return (await has('.modal')) && (await top()) === t0 || 'dialog ' + await has('.modal') + ' scrolled ' + ((await top()) - t0); },
+      'L-F1': async () => { await E(async () => { const { app } = window.__margin; await app.mutate('link', { pages: [2] }, () => app.doc.addLink(2, { l: 100, b: 600, r: 250, t: 630 }, { uri: 'https://example.com/' })); }); await tool('link'); await tap(await pt(2, 175, 615)); return (await has('.modal')) || 'no settings'; },
+      'D-F1': async () => { await tool('draw'); const n = await E(() => window.__margin.app.doc.annots(2).length), p = await pt(2, 150, 250), t0 = await top(); await fdrag(p, 80, -60); return (await E(() => window.__margin.app.doc.annots(2).length)) === n + 1 && (await top()) === t0 || 'stroke ' + ((await E(() => window.__margin.app.doc.annots(2).length)) - n) + ' scrolled ' + ((await top()) - t0); },
+      'P-F1': async () => { await tool('note'); await tap(await pt(2, 300, 250), 800); const r = await E(() => { const { app, arrange } = window.__margin; const n = app.doc.annots(2).find((a) => a.subtype === 1); return [!!n, app.tool, arrange.sel?.key === 'a' + n?.index].join(); }); return r === 'true,select,true' || r; },
+      'X-F1': async () => {
+        if (!(await E(() => { const t = document.querySelector('#thumbs'); return t.getBoundingClientRect().right > 0 && getComputedStyle(t).display !== 'none'; }))) { await E(() => document.querySelector('#btn-pages').click()); await w(500); }
+        const p = await E(() => { const r = document.querySelector('#thumbs .thumb').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+        await hold(p); await T('touchEnd', []); await w(300); const r = await has('.ctxmenu');
+        return r || 'no page menu';
+      },
+      'Z-F1': async () => {
+        const p = await annotPt(0, 1), l = await noteL(), z = await E(() => window.__margin.viewer.zoom);
+        await T('touchStart', [[p.x, p.y]]); await T('touchMove', [[p.x + 3, p.y + 2]]); await w(30);
+        await T('touchStart', [[p.x + 3, p.y + 2], [p.x - 80, p.y]]);
+        for (let i = 1; i <= 10; i++) { await T('touchMove', [[p.x + 3 + 2 * i, p.y + 2], [p.x - 80 - 6 * i, p.y]]); await w(16); }
+        await T('touchEnd', []); await w(700);
+        const r = await E(([z]) => window.__margin.viewer.zoom > z * 1.2 || [z, window.__margin.viewer.zoom].join('→'), [z]), moved = (await noteL()) - l;
+        await E(() => { const v = window.__margin.viewer; v.fit = 'width'; v.applyFit(); }); await w(400);
+        return r === true && moved === 0 || 'zoomed ' + r + ' note moved ' + moved;
+      },
+    };
+    for (const { id, mouse } of ids) if (!mouse) {
+      if (!checks[id]) { results[id] = 'no check'; continue; }
+      try { results[id] = await checks[id](); } catch (e) { results[id] = 'threw ' + e.message.split('\n')[0]; }
+      await S.reset();
+    }
+    for (const id of Object.keys(checks)) if (!ids.some((r) => r.id === id)) results[id] = 'not in the table';
+    await c.close();
+  }
+  log('gestures: rows', ids.length);
+  for (const [id, r] of Object.entries(results)) log('gesture ' + id, r === true ? 'ok' : r);
+}
+
 log('errors', errors);
 await b.close();
