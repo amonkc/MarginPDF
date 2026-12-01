@@ -906,5 +906,21 @@ log('more button toggles its menu', toggles);
   await c.close();
 }
 
+// AO. phone: a form field keeps the focus (and the keyboard) when the keyboard opening makes the window shorter
+{
+  const { devices } = createRequire(import.meta.url)('playwright');
+  const c = await b.newContext({ ...devices['Pixel 7'] }); const pg = await c.newPage();
+  pg.on('pageerror', (e) => errors.push('phone field: ' + e.message));
+  await pg.goto(url); await pg.waitForSelector('#boot', { state: 'detached', timeout: 90000 }); await pg.waitForTimeout(500);
+  const E = (f, a) => pg.evaluate(f, a);
+  await E(() => window.__margin.viewer.views[1].ov.scrollIntoView()); await pg.waitForTimeout(800);
+  const p = await E(() => { const i = document.querySelector('.page[data-index="1"] input.fld'); i.scrollIntoView({ block: 'center' }); const r = i.getBoundingClientRect(); return { x: r.x + 10, y: r.y + r.height / 2 }; }); await pg.waitForTimeout(400);
+  await pg.touchscreen.tap(p.x, p.y); await pg.waitForTimeout(200);
+  await pg.setViewportSize({ width: 412, height: 520 }); await pg.waitForTimeout(800);
+  await pg.keyboard.insertText('Amon'); await pg.waitForTimeout(300);
+  log('phone form field keeps the keyboard', await E(() => [document.activeElement?.className, document.activeElement?.value].join()));
+  await c.close();
+}
+
 log('errors', errors);
 await b.close();

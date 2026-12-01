@@ -80,8 +80,16 @@ class Viewer {
         }
       }
     }, { root: el, rootMargin: "600px 0px" });
+    // Re-fit when the viewer's size changes, but not when only its height changes while something in it is being
+    // typed in (a phone's keyboard opening): that would redraw the page under the field and close the keyboard.
+    let lastWidth = el.clientWidth;
     new ResizeObserver(() => {
-      if (this.fit) this.applyFit();
+      const widthChanged = el.clientWidth !== lastWidth;
+      lastWidth = el.clientWidth;
+      if (!widthChanged && el.contains(document.activeElement) && document.activeElement !== el) return;
+      // fitting to the width: a change of height alone leaves the zoom as it is, so there's nothing to redraw
+      if (!this.fit || (!widthChanged && this.fit === "width" && this.views.length)) return;
+      this.applyFit();
     }).observe(el);
     el.addEventListener("scroll", () => this.trackPage(), { passive: true });
     el.addEventListener("wheel", (e) => {

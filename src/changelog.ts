@@ -10,6 +10,11 @@ export interface ChangelogEntry {
 /** Release history shown by the version button, newest first. */
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.51.4",
+    date: "2026-12-01",
+    notes: ["Fixed: on phones, tapping a form field showed the keyboard for a moment and then closed it, so you couldn’t fill the form in. The keyboard opening redrew the page under the field; now it doesn’t, and a field being typed in keeps its focus through any redraw."],
+  },
+  {
     version: "2.51.3",
     date: "2026-12-01",
     notes: ["Fixed: moving text with the grip while editing left the original showing at its old place until you finished. The old place now clears as soon as you start moving it."],
@@ -690,6 +695,6 @@ const CHANGELOG: ChangelogEntry[] = [
   },
 ];
 /** Current app version (matches the newest CHANGELOG entry). */
-const VERSION = "2.51.3";
+const VERSION = "2.51.4";
 
 export { CHANGELOG, VERSION };

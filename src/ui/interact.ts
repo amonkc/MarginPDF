@@ -130,6 +130,23 @@ class Interact {
   /** Rebuilds a page's overlay for the current tool (left alone while an editor is open on that page). */
   overlay(pv: PageView): void {
     if (this.editor?.pv === pv || this.textbox?.open?.pv === pv) return;
+    // A form field being typed in survives the redraw: same field, same text, same caret, still focused (on a
+    // phone the keyboard opening resizes and redraws the page, which would otherwise close the keyboard again).
+    const active = document.activeElement as HTMLInputElement | null;
+    const typing = active && pv.ov.contains(active) && active.dataset.field ? { field: active.dataset.field, value: active.value, from: active.selectionStart, to: active.selectionEnd } : null;
+    this.overlayBuild(pv);
+    if (typing) {
+      const again = pv.ov.querySelector<HTMLInputElement>(`[data-field="${typing.field}"]`);
+      if (again) {
+        again.value = typing.value;
+        again.focus({ preventScroll: true });
+        try {
+          again.setSelectionRange(typing.from, typing.to);
+        } catch {}
+      }
+    }
+  }
+  overlayBuild(pv: PageView): void {
     pv.ov.replaceChildren();
     pv.ov.dataset.tool = this.app.tool;
     const tool = this.app.tool;
@@ -170,7 +187,7 @@ class Interact {
     for (const field of this.v.fieldsOf(pv)) {
       const box = pv.tf.box(field.rect), place = { left: box.x + "px", top: box.y + "px", width: box.w + "px", height: box.h + "px" }, mutateField = (label: string, fn: () => unknown) => this.app.mutate(label, { pages: [pv.index] }, fn).catch((err: Error) => toast(err.message, "err"));
       if (field.type === FIELD.TEXT) {
-        const fontSize = Math.max(9, Math.min(box.h * 0.62, 18)) + "px", input = field.multiline ? h("textarea", { class: "fld", "aria-label": field.name || "Text field", disabled: field.readOnly, style: { ...place, fontSize } }) : h("input", { class: "fld", type: "text", "aria-label": field.name || "Text field", disabled: field.readOnly, style: { ...place, fontSize } });
+        const fontSize = Math.max(9, Math.min(box.h * 0.62, 18)) + "px", input = field.multiline ? h("textarea", { class: "fld", "data-field": String(field.index), "aria-label": field.name || "Text field", disabled: field.readOnly, style: { ...place, fontSize } }) : h("input", { class: "fld", type: "text", "data-field": String(field.index), "aria-label": field.name || "Text field", disabled: field.readOnly, style: { ...place, fontSize } });
         input.value = field.value;
         input.addEventListener("pointerdown", (e: Event) => e.stopPropagation());
         input.addEventListener("keydown", (e: Event) => {
