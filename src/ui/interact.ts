@@ -61,6 +61,8 @@ export type EditorState = {
   shiftY?: number;
   /** the grip that moves the text being edited */
   grip?: HTMLElement;
+  /** the page as it looks without the text being edited, laid over its old place once the grip moves it */
+  patch?: HTMLElement;
   selSize?: number;
 };
 
@@ -1105,6 +1107,7 @@ class Interact {
       grip.setPointerCapture(e.pointerId);
       const x0 = e.clientX - (editor.shiftX || 0), y0 = e.clientY - (editor.shiftY || 0), ov = editor.pv.ov, box = editor.el.getBoundingClientRect(), r = ov.getBoundingClientRect();
       const left = box.left - r.left - (editor.shiftX || 0), top = box.top - r.top - (editor.shiftY || 0);
+      if (!editor.patch) this.coverOriginal(editor);
       const onMove = (ev: PointerEvent) => {
         // keep at least 40 px of the text on the page (an editor as wide as the page can still move sideways)
         editor.shiftX = Math.min(Math.max(ev.clientX - x0, 40 - left - box.width), ov.clientWidth - left - 40);
@@ -1122,6 +1125,45 @@ class Interact {
     });
     return grip;
   }
+  /**
+   * Hides the text being edited at its old place while the grip moves it: renders the page once without that
+   * text (its objects are set aside and put back straight away, nothing is saved) and lays the matching piece of
+   * that picture over the old place.
+   */
+  coverOriginal(editor: EditorState): void {
+    if (editor.kind === "new" || !editor.bounds || !this.arrange) return;
+    const pv = editor.pv, pdf = this.app.doc, page = pv.index;
+    const objs = editor.objs || [], key = editor.kind === "block" ? "b" + editor.blockId : "l" + objs[0]?.index;
+    const item = this.arrange.allItems(pv).find((it) => it.key === key);
+    const indices = item ? item.objs : objs.map((o) => o.index);
+    if (!indices.length) return;
+    const ovW = pv.ov.clientWidth, ovH = pv.ov.clientHeight, dpr = Math.min(3, devicePixelRatio || 1);
+    const scale = Math.min(dpr, 4096 / Math.max(ovW, ovH)), away = 100000;
+    let image: ImageData;
+    try {
+      pdf.transformObjects(page, indices, [1, 0, 0, 1, away, away]);
+      image = pdf.render(page, ovW * scale, ovH * scale);
+    } finally {
+      pdf.transformObjects(page, indices, [1, 0, 0, 1, -away, -away]);
+    }
+    // the drawn shapes' bounds (marks above and below Thai letters reach past the text box)
+    const pad = 4, b = item ? unionRect([item.bounds, editor.bounds]) : editor.bounds, box = pv.tf.box({ l: b.l - pad, r: b.r + pad, b: b.b - pad, t: b.t + pad });
+    const sx = image.width / ovW, sy = image.height / ovH;
+    const x = Math.max(0, Math.floor(box.x * sx)), y = Math.max(0, Math.floor(box.y * sy)), w = Math.min(image.width - x, Math.ceil(box.w * sx)), hgt = Math.min(image.height - y, Math.ceil(box.h * sy));
+    if (w <= 0 || hgt <= 0) return;
+    const full = document.createElement("canvas");
+    full.width = image.width;
+    full.height = image.height;
+    full.getContext("2d")!.putImageData(image, 0, 0);
+    const patch = document.createElement("canvas");
+    patch.width = w;
+    patch.height = hgt;
+    patch.getContext("2d")!.drawImage(full, x, y, w, hgt, 0, 0, w, hgt);
+    patch.className = "edpatch";
+    Object.assign(patch.style, { left: x / sx + "px", top: y / sy + "px", width: w / sx + "px", height: hgt / sy + "px" });
+    pv.ov.prepend(patch);
+    editor.patch = patch;
+  }
   /** The page-space move made with the editor's grip, or null. */
   editorShift(editor: EditorState): Pt | null {
     if (!editor.shiftX && !editor.shiftY) return null;
@@ -1135,6 +1177,7 @@ class Interact {
       this.editor = null;
       editor.el.remove();
       editor.grip?.remove();
+      editor.patch?.remove();
       this.onEditor(null);
       this.overlay(editor.pv);
     }
@@ -1159,6 +1202,9 @@ class Interact {
     this.editor = null;
     editor.el.remove();
     editor.grip?.remove();
+    // the patch hiding the old place stays until the page has been drawn again with the text moved
+    const patch = editor.patch;
+    if (patch) setTimeout(() => patch.remove(), 1500);
     this.onEditor(null);
     const pdf = this.app.doc, page = editor.pv.index, plain = plainText(doc), unchanged = sameRichDoc(doc, editor.rd) && !shift;
     // Moved with the grip: the text is written (or moved) that much further, with its highlights and links.

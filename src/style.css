@@ -1203,6 +1203,11 @@ select.fld option {
   background: transparent;
   cursor: not-allowed;
 }
+/* the page without the text being moved, over its old place */
+.edpatch {
+  position: absolute;
+  pointer-events: none;
+}
 /* the grip beside the text editor: drag to move the text */
 .edgrip {
   position: absolute;

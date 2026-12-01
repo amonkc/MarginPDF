@@ -723,7 +723,7 @@ log('more button toggles its menu', toggles);
   const g = await E(() => { const r = document.querySelector('.edgrip').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
   const edBox = () => E(() => { const r = document.querySelector('.editor').getBoundingClientRect(); return { x: r.x, y: r.y }; }), e0 = await edBox();
   await touch('touchStart', g.x, g.y); for (let i = 1; i <= 10; i++) { await touch('touchMove', g.x + i * 4, g.y + i * 8); await pg.waitForTimeout(16); } await touch('touchEnd'); await pg.waitForTimeout(300);
-  const e1 = await edBox(); out.push('editor follows the grip:' + [Math.round(e1.x - e0.x), Math.round(e1.y - e0.y)].join());
+  const e1 = await edBox(); out.push('editor follows the grip:' + [Math.round(e1.x - e0.x), Math.round(e1.y - e0.y)].join() + ' old place covered:' + await pg.locator('.edpatch').count());
   p = await at('Pages'); await swipe({ x: p.x, y: p.y + 200 }, 6); out.push(await E(() => !!document.querySelector('.editor')));
   await toTop(); const page0 = await pg.locator('.page[data-index="0"]').boundingBox();
   await touch('touchStart', page0.x + 300, page0.y + 25); await touch('touchEnd'); await pg.waitForTimeout(1200);

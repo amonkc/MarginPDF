@@ -1,4 +1,4 @@
-version v2.51.2
+version v2.51.3
 pages [3,[612,792],[612,792],[612,792]]
 search Margin 2
 annots0 [[9,96,397,"246,214,74"],[1,520,680,"246,214,74"]]
@@ -110,7 +110,7 @@ save as text ["Welcome to Margin.md","# Welcome to Margin | # A form to fill",27
 select tool ["select,edittext,highlight","Image",510,"Highlight",0,"nothing","edittext,true","true,false","true,false",5,"1,First box"]
 after placing ["r:select|Rectangle|false","o:select|Ellipse|false","l:select|Line|false","b:select|Text box|false","d:draw||false","kept on:rect||true|2|1","esc:select||false"]
 text selection ["A PDF editor that runs entirely in your browser","SELECT Selected text Copy Highlight Underline Strikeout 39 characters · Ctrl+C copies · right-click for more","A PDF editor that runs entirely in your browser","Copy | Highlight | Underline | Strikeout",2,"Highlight","A PDF ed|0","true,0"]
-touch text ["true,","Choose","Choose Text (T), then click any line on this page and change it.|true","ภาษา","true,false","true,1,true","editor follows the grip:40,80",true,"false,true,true","new","80,true"]
+touch text ["true,","Choose","Choose Text (T), then click any line on this page and change it.|true","ภาษา","true,false","true,1,true","editor follows the grip:40,80 old place covered:1",true,"false,true,true","new","80,true"]
 text dropped on text ["Edit text","Choose Text (T), then click any line on this page and change it."]
 marks move with text ["quick brown fox,true,true,false,false","Highlights, notes and drawings,true,false,true,true"]
 stops at the page edge [612,612,0]
