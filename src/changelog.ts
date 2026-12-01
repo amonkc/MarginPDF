@@ -10,6 +10,11 @@ export interface ChangelogEntry {
 /** Release history shown by the version button, newest first. */
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.53.0",
+    date: "2026-12-01",
+    notes: ["Behind the scenes: Margin is now built with Vite 8 and TypeScript 7. Nothing changes in how it works, and the app’s script is slightly smaller."],
+  },
+  {
     version: "2.52.1",
     date: "2026-12-01",
     notes: ["Updated the text shaping engine to HarfBuzz 15.0 (harfbuzzjs 1.6.4)."],
@@ -709,6 +714,6 @@ const CHANGELOG: ChangelogEntry[] = [
   },
 ];
 /** Current app version (matches the newest CHANGELOG entry). */
-const VERSION = "2.52.1";
+const VERSION = "2.53.0";
 
 export { CHANGELOG, VERSION };

@@ -1932,7 +1932,7 @@ class Doc {
     });
   }
   /** Decoded RGBA pixels of an image object (rendered at its own pixel size, masks applied). */
-  imagePixels(index: number, objIndex: number): { rgba: Uint8ClampedArray; w: number; h: number } | null {
+  imagePixels(index: number, objIndex: number): { rgba: Uint8ClampedArray<ArrayBuffer>; w: number; h: number } | null {
     const P = this.P, lib = this.lib, mod = lib.M;
     return this.withPage(index, (page) => {
       const obj = P.FPDFPage_GetObject(page, objIndex);
@@ -2296,7 +2296,7 @@ class Doc {
       return out;
     });
   }
-  imageJpeg(index: number, objIndex: number): Uint8Array | null {
+  imageJpeg(index: number, objIndex: number): Uint8Array<ArrayBuffer> | null {
     const P = this.P, lib = this.lib;
     return this.withPage(index, (page) => {
       const obj = P.FPDFPage_GetObject(page, objIndex);
@@ -2305,7 +2305,7 @@ class Doc {
       if (len <= 0) return null;
       const buf = lib.alloc(len);
       P.FPDFImageObj_GetImageDataRaw(obj, buf, len);
-      const data: Uint8Array = lib.M.HEAPU8.slice(buf, buf + len);
+      const data = lib.M.HEAPU8.slice(buf, buf + len);
       lib.free(buf);
       return data[0] === 255 && data[1] === 216 ? data : null;
     });

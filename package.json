@@ -2,9 +2,12 @@
   "name": "margin-pdf-editor",
   "private": true,
   "license": "MIT",
-  "version": "2.52.1",
+  "version": "2.53.0",
   "homepage": "https://marginpdf.amon-kc.workers.dev/",
-  "repository": { "type": "git", "url": "https://github.com/amonkc/MarginPDF" },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/amonkc/MarginPDF"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -42,8 +45,8 @@
     "@tesseract.js-data/vie": "^1.0.0",
     "@types/nspell": "^2.1.6",
     "tesseract.js": "^7.0.0",
-    "typescript": "5.8",
-    "vite": "^6.4.6",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
     "wrangler": "^4.170.0"
   }
 }

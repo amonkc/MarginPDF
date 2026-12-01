@@ -1,5 +1,5 @@
 import { defineConfig, type Plugin } from 'vite';
-import { CHANGELOG, VERSION } from './src/changelog';
+import { CHANGELOG, VERSION } from './src/changelog.ts';
 
 // One build: a static site for Cloudflare. scripts/web.mjs then copies public/ into web/ with content-hashed
 // names and writes caching/security headers. Interface fonts are self-hosted (src/ui-fonts.ts).

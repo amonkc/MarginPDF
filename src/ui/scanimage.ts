@@ -6,7 +6,7 @@ export type P2 = [number, number];
 /** The page's corners in a photo, in image pixels: top-left, top-right, bottom-right, bottom-left. */
 export type Quad = [P2, P2, P2, P2];
 /** RGBA pixels (the shape of ImageData, without needing a DOM). */
-export type Pixels = { data: Uint8ClampedArray; width: number; height: number };
+export type Pixels = { data: Uint8ClampedArray<ArrayBuffer>; width: number; height: number };
 /** Clean-up applied to a straightened page. */
 export type ScanFilter = "colour" | "clean" | "bw";
 

@@ -1927,7 +1927,7 @@ async function main(): Promise<void> {
     wholeWord: $<HTMLInputElement>("#rp-word").checked,
   });
   /** Shows or hides the find & replace panel (toggles by default). */
-  const toggleReplacePanel = (show: boolean = replacePanel.hidden) => {
+  const toggleReplacePanel = (show: boolean = replacePanel.hidden !== false) => {
     replacePanel.hidden = !show;
     $("#btn-replace").setAttribute("aria-expanded", String(show));
     if (show) {
@@ -3442,7 +3442,7 @@ async function main(): Promise<void> {
         note?.set(`Collecting images… page ${page + 1} of ${app.doc.pageCount}`);
         let k = 0;
         for (const objIndex of app.doc.imageObjects(page)) {
-          let data: Uint8Array | null = app.doc.imageJpeg(page, objIndex), ext = "jpg";
+          let data: Uint8Array<ArrayBuffer> | null = app.doc.imageJpeg(page, objIndex), ext = "jpg";
           if (!data) {
             const pixels = app.doc.imagePixels(page, objIndex);
             if (!pixels || pixels.w < 8 || pixels.h < 8) continue;
@@ -3945,7 +3945,8 @@ async function main(): Promise<void> {
    */
   async function saveFile(bytes: Uint8Array, filename: string, mime = "application/pdf"): Promise<void> {
     try {
-      const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
+      // (never a SharedArrayBuffer view: the page isn't cross-origin isolated, so it has none)
+      const url = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: mime }));
       const link = h("a", { href: url, download: filename });
       document.body.append(link);
       link.click();
