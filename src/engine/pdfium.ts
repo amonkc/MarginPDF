@@ -9,6 +9,7 @@ import type {
   ClipAnnot,
   ClipObj,
   FreeTextData,
+  FreeTextStyle,
   ImageSrc,
   LineEnd,
   Matrix,
@@ -1239,10 +1240,9 @@ class Doc {
             P.FPDFPage_CloseAnnot(irt);
             if (irtIndex >= 0) info.irt = irtIndex;
           }
-          if (subtype === ANNOT.FREETEXT) try {
-            const ft = JSON.parse(str("MarginFT"));
-            if (ft?.box) info.ft = { box: ft.box, tip: ft.tip };
-          } catch {
+          if (subtype === ANNOT.FREETEXT) {
+            const ft = this.freeTextOf(annot);
+            info.ft = { box: ft.box, tip: ft.tip };
           }
           out.push(info);
         } finally {
@@ -1491,23 +1491,52 @@ class Doc {
     });
   }
   /**
-   * Read a FreeText annotation as Margin text-box data: from /MarginFT when present, otherwise a
-   * best effort from /Rect and /DA (font size and colour). Null if it isn't a FreeText.
+   * A FreeText annotation as Margin's text box data. Margin's own carry it in /MarginFT. One made by another app
+   * is read from what the PDF standard and Acrobat store, so that editing or restyling it keeps its look:
+   * font, size and colour from /DS (Acrobat's default style, which wins) or /DA; the fill from /C; the border
+   * from /BS (or /Border), drawn in the text colour as Acrobat does; the box inside /RD; and a callout's
+   * tip from the first point of /CL.
    */
+  freeTextOf(annot: number): FreeTextData {
+    const P = this.P, lib = this.lib, str = (key: string) => lib.readW((buf, len) => P.FPDFAnnot_GetStringValue(annot, key, buf, len));
+    try {
+      const data = JSON.parse(str("MarginFT"));
+      if (data?.box && data?.style) return { ...data, text: str("Contents") };
+    } catch {
+    }
+    const rect = annotRect(lib, annot), da = parseDA(str("DA")), ds = parseDS(str("DS"));
+    return lib.tmp((alloc) => {
+      const buf = alloc(48), rd = P.EPDFAnnot_GetRectangleDifferences(annot, buf, buf + 4, buf + 8, buf + 12) ? lib.readFloats(buf, 4) : [0, 0, 0, 0];
+      // /RD insets: left, top, right, bottom (ignored when they would leave nothing)
+      const box: Rect = rd[0] + rd[2] < rect.r - rect.l && rd[1] + rd[3] < rect.t - rect.b ? { l: rect.l + rd[0], t: rect.t - rd[1], r: rect.r - rd[2], b: rect.b + rd[3] } : rect;
+      const fill = P.EPDFAnnot_GetColor(annot, 0, buf, buf + 4, buf + 8) ? [...lib.readU32(buf, 3), 255] as RGBA : null;
+      let width = 1;
+      if (P.FPDFAnnot_HasKey(annot, "BS")) {
+        P.EPDFAnnot_GetBorderStyle(annot, buf);
+        width = lib.readFloats(buf, 1)[0];
+      } else if (P.FPDFAnnot_HasKey(annot, "Border") && P.FPDFAnnot_GetBorder(annot, buf, buf + 4, buf + 8)) width = lib.readFloats(buf + 8, 1)[0];
+      let tip: Pt | undefined;
+      if (str("IT") === "FreeTextCallout") {
+        const n = Math.min(3, P.EPDFAnnot_GetCalloutLineCount(annot));
+        if (n >= 2 && P.EPDFAnnot_GetCalloutLine(annot, buf, n)) {
+          const [x, y] = lib.readFloats(buf, 2);
+          tip = { x, y };
+        }
+      }
+      const color = ds.color || da.color || [0, 0, 0, 255], font = fontKeyOf(ds.family || da.font), style: FreeTextStyle = { fontKey: font.key, size: ds.size || da.size || 12, color, fill, border: width > 0 ? color : null, borderWidth: width > 0 ? width : DEFAULT_FT_BORDER_WIDTH };
+      if (ds.bold || font.bold) style.bold = true;
+      if (ds.italic || font.italic) style.italic = true;
+      return { box, ...(tip ? { tip } : {}), text: str("Contents"), style };
+    });
+  }
+  /** A FreeText annotation as Margin text box data (see freeTextOf); null if it isn't a FreeText. */
   readFreeText(index: number, annotIndex: number): FreeTextData | null {
-    const P = this.P, lib = this.lib;
+    const P = this.P;
     return this.withPage(index, (page) => {
       const annot = P.FPDFPage_GetAnnot(page, annotIndex);
       try {
         if (P.FPDFAnnot_GetSubtype(annot) !== ANNOT.FREETEXT) return null;
-        const str = (key: string) => lib.readW((buf, len) => P.FPDFAnnot_GetStringValue(annot, key, buf, len));
-        try {
-          const data = JSON.parse(str("MarginFT"));
-          if (data?.box && data?.style) return { ...data, text: str("Contents") };
-        } catch {
-        }
-        const box = annotRect(lib, annot), da = str("DA"), size = +(da.match(/([\d.]+)\s+Tf/)?.[1] || 12) || 12, rgbMatch = da.match(/([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+rg/), color: RGBA = rgbMatch ? [Math.round(+rgbMatch[1] * 255), Math.round(+rgbMatch[2] * 255), Math.round(+rgbMatch[3] * 255), 255] : [0, 0, 0, 255];
-        return { box, text: str("Contents"), style: { fontKey: "sarabun", size, color, fill: null, border: null, borderWidth: DEFAULT_FT_BORDER_WIDTH } };
+        return this.freeTextOf(annot);
       } finally {
         P.FPDFPage_CloseAnnot(annot);
       }
@@ -2976,6 +3005,60 @@ class Affine {
     const corners = [this.apply(r.l, r.b), this.apply(r.r, r.t), this.apply(r.l, r.t), this.apply(r.r, r.b)], xs = corners.map((p) => p[0]), ys = corners.map((p) => p[1]), x = Math.min(...xs), y = Math.min(...ys);
     return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
   }
+}
+
+/** Font name, size and fill colour from a /DA string ("/Helv 12 Tf 0 0 1 rg"; also g and k colours). */
+function parseDA(da: string): { font?: string; size?: number; color?: RGBA } {
+  const tf = /\/([^\s/]+)\s+([\d.]+)\s+Tf/.exec(da), out: { font?: string; size?: number; color?: RGBA } = {};
+  if (tf) {
+    out.font = tf[1];
+    if (+tf[2] > 0) out.size = +tf[2];
+  }
+  const v = (x: string) => Math.round(Math.max(0, Math.min(1, +x)) * 255), rg = /([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+rg\b/.exec(da), g = /([\d.]+)\s+g\b/.exec(da), k = /([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+k\b/.exec(da);
+  if (rg) out.color = [v(rg[1]), v(rg[2]), v(rg[3]), 255];
+  else if (k) out.color = [0, 1, 2].map((i) => v(String((1 - +k[i + 1]) * (1 - +k[4])))).concat(255) as RGBA;
+  else if (g) out.color = [v(g[1]), v(g[1]), v(g[1]), 255];
+  return out;
+}
+
+/** Acrobat's default style string (/DS): "font: bold italic Helvetica,sans-serif 12.0pt; text-align:left; color:#E52237". */
+function parseDS(ds: string): { family?: string; size?: number; color?: RGBA; bold?: boolean; italic?: boolean } {
+  const out: { family?: string; size?: number; color?: RGBA; bold?: boolean; italic?: boolean } = {}, prop = (name: string) => new RegExp(`(?:^|;)\\s*${name}\\s*:\\s*([^;]+)`, "i").exec(ds)?.[1].trim();
+  const font = prop("font"), family = prop("font-family"), size = prop("font-size"), weight = prop("font-weight"), fstyle = prop("font-style"), color = prop("color");
+  if (font) {
+    const pt = /([\d.]+)\s*pt\b/i.exec(font);
+    if (pt && +pt[1] > 0) out.size = +pt[1];
+    if (/\bbold\b/i.test(font)) out.bold = true;
+    if (/\b(italic|oblique)\b/i.test(font)) out.italic = true;
+    out.family = font.replace(/([\d.]+)\s*pt\b/i, "").replace(/\b(bold|italic|oblique|normal|\d00)\b/gi, "").split(",")[0].replace(/['"]/g, "").trim() || undefined;
+  }
+  if (family) out.family = family.split(",")[0].replace(/['"]/g, "").trim();
+  if (size && parseFloat(size) > 0) out.size = parseFloat(size);
+  if (weight && /bold|[6-9]00/i.test(weight)) out.bold = true;
+  if (fstyle && /italic|oblique/i.test(fstyle)) out.italic = true;
+  const hex = color && /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(color);
+  if (hex) {
+    const x = hex[1].length === 3 ? hex[1].replace(/./g, "$&$&") : hex[1];
+    out.color = [parseInt(x.slice(0, 2), 16), parseInt(x.slice(2, 4), 16), parseInt(x.slice(4, 6), 16), 255];
+  }
+  return out;
+}
+
+/**
+ * Margin's font for a font named in a PDF (a /DA resource name such as /Helv or /TiBo, a base font such as
+ * ABCDEF+Arial-BoldMT, or a CSS family): the standard families by name, others through `fontKeyResolver`
+ * (set by engine/text, which knows Margin's fonts), else Helvetica.
+ */
+export function fontKeyOf(name: string | undefined): { key: string; bold: boolean; italic: boolean } {
+  const raw = (name || "").replace(/^[A-Z]{6}\+/, ""), n = raw.toLowerCase().replace(/[\s_-]+/g, "");
+  const bold = /bold|black|heavy|^(hebo|tibo|tibi|cobo|cobi|hebi)$/.test(n), italic = /italic|oblique|^(tiit|tibi|heob|hebi|coob|cobi)$/.test(n);
+  const key = /^(helv|hebo|heob|hebi)$|helvetica|arial|sansserif|^sans$/.test(n) ? "helv" : /^(tiro|tibo|tiit|tibi)$|times|^serif$/.test(n) ? "times" : /^(cour|cobo|coob|cobi)$|courier|monospace/.test(n) ? "courier" : fontKeyResolver(raw) || "helv";
+  return { key, bold, italic };
+}
+/** Maps other font names to Margin font keys; engine/text sets it. */
+export let fontKeyResolver: (name: string) => string | null = () => null;
+export function setFontKeyResolver(resolve: (name: string) => string | null): void {
+  fontKeyResolver = resolve;
 }
 
 /** An annotation's /Rect, normalised. */

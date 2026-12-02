@@ -31,6 +31,9 @@ Margin is a browser PDF editor (PDFium-wasm + HarfBuzz, Vite + TypeScript) deliv
   by field index (`interact.fieldControls`), never recreated, so focus and typing survive redraws.
   Tools in `PLACES_ONCE` (main.ts) hand over to Select after placing (`interact.selectAfterPlacing`) unless
   `app.toolLocked` (double-click on the tool).
+- Text boxes (FreeText): Margin's carry their data in `/MarginFT`; ones made elsewhere are read by `Doc.freeTextOf`
+  (font/size/colour from `/DS` or `/DA`, fill `/C`, border `/BS` in the text colour, box inside `/RD`, callout tip from
+  `/CL`), so editing one keeps its look. Font names map through `fontKeyOf` (+ `setFontKeyResolver` in text.ts).
 - `src/app.ts` — document state, settings, undo history. `src/main.ts` — boot, ribbon, menus, shortcuts.
 - `src/session.ts` — keeps unsaved work (file buffers + undo history) in IndexedDB `margin-session` through a
   refresh or a closed tab; never stores passwords.

@@ -1,4 +1,4 @@
-version v2.53.1
+version v2.53.2
 pages [3,[612,792],[612,792],[612,792]]
 search Margin 2
 annots0 [[9,96,397,"246,214,74"],[1,520,680,"246,214,74"]]
@@ -120,6 +120,9 @@ editor on the baseline ["sarabun:true","noto-sans-sc:true","helv:true"]
 editor uses the real bold face ["400","400+700",true]
 phone text size [0,"Margin:36",true,"Margin:30"]
 phone form field keeps the keyboard fld,Amon
+foreign text boxes read ["Acrobat box,helv,16,31 78 154 255,216 242 255 255,31 78 154 255,1,true,-,302","Callout,times,14,204 0 0 255,255 255 153 255,204 0 0 255,2,false,130 190,120"]
+foreign text boxes in the ribbon Text box+Callout,true,true,true
+foreign text boxes after editing ["Acrobat box edited,helv,16,31 78 154 255,216 242 255 255,31 78 154 255,1,true,-,302","Callout edited,times,14,204 0 0 255,255 255 153 255,204 0 0 255,2,false,130 190,120"]
 gestures: rows 43
 gesture S-M1 ok
 gesture S-M2 ok

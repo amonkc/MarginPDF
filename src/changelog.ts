@@ -10,6 +10,14 @@ export interface ChangelogEntry {
 /** Release history shown by the version button, newest first. */
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.53.2",
+    date: "2026-12-02",
+    notes: [
+      "Text box comments made in other apps, such as Acrobat, keep their look when you edit them in Margin: font, size, bold or italic, text colour, background, border, and a callout’s arrow. Before, editing one turned it into plain text in Sarabun and dropped the background, the border and the arrow.",
+      "Those text boxes now get the same ribbon as Margin’s own (font, size, colours, fill and border), and can be copied and duplicated.",
+    ],
+  },
+  {
     version: "2.53.1",
     date: "2026-12-02",
     notes: ["Text tool: all editable text now has the same faint outline. Before, only text added in Margin had one, so text from the original PDF looked as if it couldn’t be edited."],
@@ -719,6 +727,6 @@ const CHANGELOG: ChangelogEntry[] = [
   },
 ];
 /** Current app version (matches the newest CHANGELOG entry). */
-const VERSION = "2.53.1";
+const VERSION = "2.53.2";
 
 export { CHANGELOG, VERSION };

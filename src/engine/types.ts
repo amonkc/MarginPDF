@@ -52,6 +52,9 @@ export type FreeTextStyle = {
   border: RGBA | null;
   /** border width in points when `border` is set; 1 when missing (DEFAULT_FT_BORDER_WIDTH in engine/text) */
   borderWidth?: number;
+  /** bold / italic text (kept from text box comments made in other apps; Margin's ribbon doesn't set them) */
+  bold?: boolean;
+  italic?: boolean;
   [k: string]: unknown;
 };
 /** A Margin text box / callout as stored in its /MarginFT entry plus its /Contents. */

@@ -1,6 +1,6 @@
 import { Blob as HbBlob, Buffer as HbBuffer, Face as HbFace, Font as HbFont, Variation as HbVariation, initHarfBuzz, shape as hbShape } from '../vendor/harfbuzz/index.mjs';
 import { loadAsset } from './assets';
-import { readTextMark, calloutAnchor } from './pdfium';
+import { readTextMark, calloutAnchor, setFontKeyResolver } from './pdfium';
 import type { Doc, Pdfium } from './pdfium';
 import type { FreeTextData, Matrix, Pt, RGBA, Rect } from './types';
 import { DEFAULT_FT_BORDER_WIDTH } from './types';
@@ -102,6 +102,12 @@ const FONTS: FontDef[] = [
   { key: "notosanskhmer", label: "Noto Sans Khmer", group: "South and Southeast Asian", css: "MarginNotoSansKhmer", file: "NotoSansKhmer.ttf", vw: true },
   { key: "notosansmyanmar", label: "Noto Sans Myanmar · Burmese", group: "South and Southeast Asian", css: "MarginNotoSansMyanmar", file: "NotoSansMyanmar.ttf", vw: true }
 ];
+
+// Fonts named in PDFs made elsewhere (e.g. a text box comment's "Roboto-Bold"): Margin's font of that family.
+setFontKeyResolver((name) => {
+  const n = name.toLowerCase().replace(/[\s_-]+/g, "").replace(/(regular|bold|italic|oblique|medium|light|semibold|black|mt|ps)+$/g, "");
+  return FONTS.find((f) => n && (f.label.toLowerCase().replace(/\s+/g, "") === n || f.key === n))?.key || null;
+});
 /** Font menu sections, in menu order. */
 const FONT_GROUPS = ["Standard", "Thai + Latin", "Latin", "Chinese, Japanese, Korean", "South and Southeast Asian"];
 /** Font definition by key; unknown keys give Helvetica. */
@@ -773,7 +779,7 @@ function wrapLines(font: LoadedFont, text: string, size: number, maxWidth: numbe
 const TEXTBOX_PADDING = 4;
 /** Height a text box needs to show all of its wrapped text. */
 async function freeTextHeight(data: FreeTextData): Promise<number> {
-  const font = await loadFont(await outlineFontFor(data.style.fontKey, data.text)), border = ftBorderWidth(data.style);
+  const font = await loadFace(resolveFace(await outlineFontFor(data.style.fontKey, data.text), data.style)), border = ftBorderWidth(data.style);
   return wrapLines(font, data.text || " ", data.style.size, data.box.r - data.box.l - 2 * (TEXTBOX_PADDING + border)).length * data.style.size * 1.3 + 2 * (TEXTBOX_PADDING + border);
 }
 /**
@@ -781,7 +787,8 @@ async function freeTextHeight(data: FreeTextData): Promise<number> {
  * arrowhead, fill, border, and the wrapped text as glyph outlines. Then stores it via doc.writeFreeText.
  */
 async function renderFreeText(doc: PdfDoc, pageIndex: number, annotIndex: number, data: FreeTextData): Promise<void> {
-  const font = await loadFont(await outlineFontFor(data.style.fontKey, data.text)), { box, style } = data, border = ftBorderWidth(style), fmt = (v: number) => (Math.round(v * 1e3) / 1e3).toString(), rgbOps = (c: number[]) => c.slice(0, 3).map((v) => fmt(v / 255)).join(" "), width = box.r - box.l, height = box.t - box.b, ops = ["q"];
+  // (bold and italic: a text box comment made in another app may have them)
+  const face = resolveFace(await outlineFontFor(data.style.fontKey, data.text), data.style), font = await loadFace(face), { box, style } = data, border = ftBorderWidth(style), fmt = (v: number) => (Math.round(v * 1e3) / 1e3).toString(), rgbOps = (c: number[]) => c.slice(0, 3).map((v) => fmt(v / 255)).join(" "), width = box.r - box.l, height = box.t - box.b, ops = ["q"];
   let bounds: Rect = { ...box };
   const tip = data.tip;
   if (tip && style.border) {
@@ -796,12 +803,13 @@ async function renderFreeText(doc: PdfDoc, pageIndex: number, annotIndex: number
   if (style.fill) ops.push(`${rgbOps(style.fill)} rg ${fmt(box.l)} ${fmt(box.b)} ${fmt(width)} ${fmt(height)} re f`);
   if (style.border && border > 0) ops.push(`${rgbOps(style.border)} RG ${fmt(border)} w 0 J 0 j ${fmt(box.l + border / 2)} ${fmt(box.b + border / 2)} ${fmt(width - border)} ${fmt(height - border)} re S`);
   ops.push(`${fmt(box.l + border)} ${fmt(box.b + border)} ${fmt(width - 2 * border)} ${fmt(height - 2 * border)} re W n ${rgbOps(style.color)} rg`);
-  const size = style.size, scale = size / font.upem, lineStep = size * 1.3;
+  const size = style.size, scale = size / font.upem, lineStep = size * 1.3, slant = face.fakeItalic ? 0.2 : 0, paint = face.fakeBold ? "B" : "f";
+  if (face.fakeBold) ops.push(`${rgbOps(style.color)} RG ${fmt(size * 0.04)} w 1 j`);
   let baseline = box.t - border - TEXTBOX_PADDING - font.ascent * size - (lineStep - size) / 2;
   for (const line of wrapLines(font, data.text, size, width - 2 * (TEXTBOX_PADDING + border))) {
     const { glyphs } = shapeText(font, line);
     for (const glyph of glyphs) {
-      if (drawGlyph(font.hbFont!, glyph.gid, (x, y) => [box.l + border + TEXTBOX_PADDING + (glyph.x + x) * scale, baseline + (glyph.y + y) * scale], { move: (x, y) => ops.push(`${fmt(x)} ${fmt(y)} m`), line: (x, y) => ops.push(`${fmt(x)} ${fmt(y)} l`), curve: (x1, y1, x2, y2, x3, y3) => ops.push(`${fmt(x1)} ${fmt(y1)} ${fmt(x2)} ${fmt(y2)} ${fmt(x3)} ${fmt(y3)} c`), close: () => ops.push("h") })) ops.push("f");
+      if (drawGlyph(font.hbFont!, glyph.gid, (x, y) => [box.l + border + TEXTBOX_PADDING + (glyph.x + x + (glyph.y + y) * slant) * scale, baseline + (glyph.y + y) * scale], { move: (x, y) => ops.push(`${fmt(x)} ${fmt(y)} m`), line: (x, y) => ops.push(`${fmt(x)} ${fmt(y)} l`), curve: (x1, y1, x2, y2, x3, y3) => ops.push(`${fmt(x1)} ${fmt(y1)} ${fmt(x2)} ${fmt(y2)} ${fmt(x3)} ${fmt(y3)} c`), close: () => ops.push("h") })) ops.push(paint);
     }
     baseline -= lineStep;
   }

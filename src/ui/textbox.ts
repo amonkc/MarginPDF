@@ -100,7 +100,7 @@ class TextBoxes {
     });
     const box = pv.tf.box(ft.box), zoom: number = this.v.zoom, st = ft.style, borderW = st.border ? st.borderWidth ?? DEFAULT_FT_BORDER_WIDTH : 0, editor = h("textarea", { class: "ftedit", spellcheck: true, "aria-label": "Text box" }) as HTMLTextAreaElement;
     editor.value = ft.text;
-    Object.assign(editor.style, { left: box.x + "px", top: box.y + "px", width: box.w + "px", minHeight: box.h + "px", padding: (4 + borderW) * zoom + "px", fontFamily: fontCss(font), fontSize: st.size * zoom + "px", lineHeight: "1.3", color: rgbString(st.color), background: st.fill ? rgbString(st.fill) : "rgba(255,255,255,.85)", borderColor: st.border ? rgbString(st.border) : "transparent", borderWidth: Math.max(1, borderW * zoom) + "px" });
+    Object.assign(editor.style, { left: box.x + "px", top: box.y + "px", width: box.w + "px", minHeight: box.h + "px", padding: (4 + borderW) * zoom + "px", fontFamily: fontCss(font), fontWeight: st.bold ? "bold" : "normal", fontStyle: st.italic ? "italic" : "normal", fontSize: st.size * zoom + "px", lineHeight: "1.3", color: rgbString(st.color), background: st.fill ? rgbString(st.fill) : "rgba(255,255,255,.85)", borderColor: st.border ? rgbString(st.border) : "transparent", borderWidth: Math.max(1, borderW * zoom) + "px" });
     const autoHeight = () => {
       editor.style.height = "0px";
       editor.style.height = Math.max(box.h, editor.scrollHeight) + "px";

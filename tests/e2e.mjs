@@ -922,6 +922,41 @@ log('more button toggles its menu', toggles);
   await c.close();
 }
 
+// AQ. a text box comment made in another app (Acrobat's /DS, /DA, /C, /BS, /RD, callout /CL) keeps its look when edited
+{
+  const c = await b.newContext({ viewport: { width: 1280, height: 900 } }); const pg = await c.newPage();
+  pg.on('pageerror', (e) => errors.push('foreign text box: ' + e.message));
+  await pg.goto(url); await pg.waitForSelector('#boot', { state: 'detached', timeout: 90000 }); await pg.waitForTimeout(500);
+  const E = (f, a) => pg.evaluate(f, a);
+  await E(async () => {
+    const { app } = window.__margin, d = app.doc, P = d.P, lib = d.lib;
+    await app.mutate('foreign boxes', { pages: [2] }, () => d.withPage(2, (page) => {
+      const make = (rect, str, fill, width, rd, cl) => {
+        const a = P.FPDFPage_CreateAnnot(page, 3), r = lib.floats([rect[0], rect[3], rect[2], rect[1]]);
+        P.FPDFAnnot_SetRect(a, r); lib.free(r);
+        for (const [k, v] of Object.entries(str)) { const w = lib.wstr(v); P.FPDFAnnot_SetStringValue(a, k, w); lib.free(w); }
+        P.FPDFAnnot_SetColor(a, 0, ...fill, 255);
+        P.EPDFAnnot_SetBorderStyle(a, 1, width);
+        if (rd) P.EPDFAnnot_SetRectangleDifferences(a, ...rd);
+        if (cl) { P.EPDFAnnot_SetIntent(a, 'FreeTextCallout'); const f = lib.floats(cl); P.EPDFAnnot_SetCalloutLine(a, f, cl.length / 2); lib.free(f); }
+        P.FPDFPage_CloseAnnot(a);
+      };
+      make([300, 120, 540, 170], { Contents: 'Acrobat box', DA: '/Helv 12 Tf 0 g', DS: 'font: bold Arial,sans-serif 16.0pt; text-align:left; color:#1F4E9A' }, [216, 242, 255], 1, [2, 2, 2, 2]);
+      make([120, 200, 330, 260], { Contents: 'Callout', DA: '/TiRo 14 Tf 0.8 0 0 rg' }, [255, 255, 153], 2, [0, 0, 0, 0], [130, 190, 180, 230, 200, 230]);
+    }));
+  });
+  const boxes = () => E(() => { const { app } = window.__margin; return app.doc.annots(2).filter((a) => a.subtype === 3).map((a) => { const f = app.doc.readFreeText(2, a.index); return [f.text, f.style.fontKey, f.style.size, f.style.color.join(' '), f.style.fill?.join(' '), f.style.border?.join(' '), f.style.borderWidth, !!f.style.bold, f.tip ? Math.round(f.tip.x) + ' ' + Math.round(f.tip.y) : '-', Math.round(f.box.l)].join(','); }); });
+  log('foreign text boxes read', await boxes());
+  log('foreign text boxes in the ribbon', await E(async () => { const { app, arrange, viewer } = window.__margin; const i = app.doc.annots(2).find((a) => a.subtype === 3).index; arrange.selectKey(viewer.views[2], 'a' + i); await new Promise((r) => setTimeout(r, 300)); return [arrange.allItems(viewer.views[2]).filter((it) => it.ft).map((it) => it.label).join('+'), ...['Font', 'Fill', 'Border'].map((l) => !!document.querySelector(`#ribbon [aria-label="${l}"]`))].join(); }));
+  for (const k of [0, 1]) {
+    await E(async (k) => { const { app, ix, viewer } = window.__margin; await ix.textbox.edit(viewer.views[2], app.doc.annots(2).filter((a) => a.subtype === 3)[k].index); }, k); await pg.waitForTimeout(400);
+    await pg.keyboard.press('End'); await pg.keyboard.type(' edited');
+    await E(async () => { await window.__margin.ix.textbox.open.done(true); }); await pg.waitForTimeout(800);
+  }
+  log('foreign text boxes after editing', await boxes());
+  await c.close();
+}
+
 // AP. what a press does: every row of docs/gestures.md, with a mouse on a desktop and a finger on a phone
 {
   const fs = createRequire(import.meta.url)('fs');
