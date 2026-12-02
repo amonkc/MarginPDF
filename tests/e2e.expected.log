@@ -1,4 +1,4 @@
-version v2.58.0
+version v2.59.0
 pages [3,[612,792],[612,792],[612,792]]
 search Margin 2
 annots0 [[9,96,397,"246,214,74"],[1,520,680,"246,214,74"]]
@@ -148,6 +148,7 @@ capability Graphic from the PDF ok
 capability Form field ok
 capability Link ok
 capability Drawing in the PDF's content (lines, boxes) ok
+capability match width ok
 features desktop all 36 where the table says
 features phone all 36 where the table says
 gestures: rows 46

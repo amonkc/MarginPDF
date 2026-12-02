@@ -17,9 +17,9 @@ and links with the Link tool; everything else with Select.
 
 | Thing | Tool | Click | Drag | Resize | Edit | Restyle | Arrow keys | Delete key | Copy | Duplicate | Right-click |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| PDF line | Text | edits it | ✓ | ✓ width handle | ✓ | ✓ while editing | ✗ | ✗ | ✗ | ✗ | ✓ edit, delete |
-| PDF paragraph | Text | edits it | ✓ | ✓ width handle | ✓ | ✓ while editing | ✗ | ✗ | ✗ | ✗ | ✓ edit, delete |
-| Margin paragraph | Text | edits it | ✓ | ✓ width handle | ✓ | ✓ while editing | ✗ | ✗ | ✗ | ✗ | ✓ edit, delete |
+| PDF line | Text | edits it; Esc selects it instead | ✓ | ✓ width handle | ✓ | ✓ while editing | ✓ | ✓ | ✓ as Margin text | ✓ | ✓ edit, copy, duplicate, delete |
+| PDF paragraph | Text | edits it; Esc selects it instead | ✓ | ✓ width handle | ✓ | ✓ while editing | ✓ | ✓ | ✓ as Margin text | ✓ | ✓ edit, copy, duplicate, delete |
+| Margin paragraph | Text | edits it; Esc selects it instead | ✓ | ✓ width handle | ✓ | ✓ while editing | ✓ | ✓ | ✓ | ✓ | ✓ edit, copy, duplicate, delete |
 | Text box | Select | selects | ✓ | ✓ | ✓ double-click | ✓ font, size, bold, italic, alignment, colour, fill, border | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Callout | Select | selects | ✓ | ✓ (tip: its own handle) | ✓ double-click | ✓ font, size, bold, italic, alignment, colour, fill, border | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Note | Select | selects | ✓ | — fixed-size icon | ✓ comment | ✓ colour | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -40,8 +40,11 @@ and links with the Link tool; everything else with Select.
 | Drawing in the PDF's content (lines, boxes) | Select | — | ✗ | ✗ | — | ✗ | ✗ | ✗ | ✗ | ✗ | page menu |
 
 Across the whole table:
-- Several things selected together: drag, arrow keys, Delete, Copy and Duplicate act on all of them; resizing
-  them together leaves text boxes their size (✗).
+- Several things selected together: drag, arrow keys, Delete, Copy and Duplicate act on all of them, and Match
+  width, height or size resizes text boxes and lines too (notes keep their fixed size).
+- Text in the Text tool: a click edits it; Esc then drops the changes and leaves it selected, for the arrow keys,
+  Delete, Ctrl+C and Ctrl+D (Esc again lets go). Copied text from the PDF is pasted as Margin text, in the closest
+  font, like text you edit.
 - Copying or duplicating something that can't be says what it is ("Redaction marks can't be copied"); for markup,
   that it belongs to its text. A copied form field gets a name of its own ("Email" → "Email 2"); a radio button
   joins its group with a value of its own. A graphic is copied as it is drawn (a one-page PDF on the clipboard), so it pastes into

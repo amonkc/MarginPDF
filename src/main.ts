@@ -44,7 +44,7 @@ import { saveAsText } from "./ui/textexport";
 import type { FieldCandidate } from "./ui/detect";
 import { recogniseText } from "./ui/ocr";
 import { compareDocs } from "./ui/compare";
-import { TOOL_INFO, Interact } from "./ui/interact";
+import { TOOL_INFO, Interact, groupTextRuns } from "./ui/interact";
 import { Links } from "./ui/links";
 import {
   getObjClip,
@@ -159,6 +159,11 @@ async function main(): Promise<void> {
     }
   }
   document.addEventListener("selectionchange", showTextBoxFlags);
+  // text on the clipboard: a Margin block as it is, the PDF's own text as the editor would open it
+  arrange.textRich = (pv, item) => {
+    const first = item.kind === "block" ? groupTextRuns(viewer.textsOf(pv)).find((run) => run.block && run.objs[0].margin?.id === item.block)?.objs[0].index : item.objs[0];
+    return first == null ? null : interact.richOf(pv, first)?.rd ?? null;
+  };
   arrange.onFreeText = (page, index, fn, label) => {
     textBoxes.update(page, index, fn, label);
   };
@@ -1535,8 +1540,10 @@ async function main(): Promise<void> {
         ...textStyleItems(),
         h("span", {
           class: "hint",
-          text: !interact.editor
-            ? "Click text to edit it, or drag it to move it. Click an empty spot to type new text (drag across to set a wrap width)."
+          text: !interact.editor && arrange.sel
+            ? "Text selected: arrows move it, Delete removes it, Ctrl+C and Ctrl+D copy and duplicate it. Click it to edit it; Esc lets go."
+            : !interact.editor
+            ? "Click text to edit it, or drag it to move it. Click an empty spot to type new text (drag across to set a wrap width). Esc while editing leaves the text selected."
             : interact.editor.kind === "new"
                 ? "Select words to style them · Ctrl+Enter or click outside to finish"
                 : "Select words to style them · Ctrl+Enter or click outside to save · Esc cancels",
@@ -3235,8 +3242,8 @@ async function main(): Promise<void> {
     return !locked || !!(perms & 16);
   };
   /** The tools whose selection Copy, Cut and Duplicate act on. */
-  const objectTool = () => app.tool === "select" || app.tool === "form" || app.tool === "link";
-  /** The objects that Copy/Cut would act on: the selection of Select, or of the Form field or Link tool. */
+  const objectTool = () => app.tool === "select" || app.tool === "form" || app.tool === "link" || app.tool === "edittext";
+  /** The objects that Copy/Cut would act on: the selection of Select, or of the Form field, Link or Text tool. */
   function objectSelection(): { page: number; items: ArrangeItem[] } | null {
     if (objectTool() && arrange.sel && !arrange.cropping) {
       const items = arrange.selected();
@@ -3336,10 +3343,10 @@ async function main(): Promise<void> {
     if (!clip) return toast("Nothing copied yet. Select an annotation or picture and press Ctrl+C.", "warn", 4e3);
     if (expectId && clip.id !== expectId)
       return toast("Those copied objects are no longer available: copy them again.", "warn");
-    if (!(clip.items.some((item) => item.t === "img" || item.t === "pdf" || item.t === "field" || item.t === "link") ? canModify() : canAnnotate()))
+    if (!(clip.items.some((item) => item.t !== "annot" && item.t !== "ft") ? canModify() : canAnnotate()))
       return toast("This PDF’s permissions don’t allow adding these", "warn");
     // fields are pasted into the Form field tool and links into the Link tool, where they can be selected
-    const tool = clip.items.every((item) => item.t === "field") ? "form" : clip.items.every((item) => item.t === "link") ? "link" : "select";
+    const tool = clip.items.every((item) => item.t === "field") ? "form" : clip.items.every((item) => item.t === "link") ? "link" : clip.items.every((item) => item.t === "text") ? "edittext" : "select";
     if (app.tool !== tool) app.setTool(tool);
     // The page in view (where the user has scrolled to), unless pasting at a spot.
     const page = at?.page ?? app.currentPage;
@@ -3789,7 +3796,7 @@ async function main(): Promise<void> {
         {
           label: clip.count === 1 ? "Paste here" : `Paste ${clip.count} objects here`,
           shortcut: "Ctrl+V",
-          disabled: !(clip.items.some((item) => item.t === "img" || item.t === "pdf" || item.t === "field" || item.t === "link") ? canEdit : canAnnot),
+          disabled: !(clip.items.some((item) => item.t !== "annot" && item.t !== "ft") ? canEdit : canAnnot),
           run: () => pasteObjects(null, { page, p: point }),
         },
         "sep",
@@ -3913,16 +3920,21 @@ async function main(): Promise<void> {
     );
   }
   /** Right-click menu for text (a line or paragraph of the PDF's, or Margin's) with the Text tool. */
-  function textMenu(page: number, item: ArrangeItem, clientX: number, clientY: number): void {
+  async function textMenu(page: number, item: ArrangeItem, clientX: number, clientY: number): Promise<void> {
     const view = viewer.views[page];
     if (!view) return;
-    const canEdit = canModify();
+    const canEdit = canModify(), clip = await getObjClip();
+    selectForMenu(page, item.key);
     openMenu(clientX, clientY, [
       { heading: item.kind === "block" ? "Text" : "Text from the PDF" },
       { label: "Edit text", disabled: !canEdit, run: () => interact.editRun(view, item.objs[0]) },
       "sep",
+      ...clipboardItems(clip, canEdit),
+      { label: "Duplicate", shortcut: "Ctrl+D", disabled: !canEdit, run: () => void arrange.duplicate(page) },
+      "sep",
       {
         label: "Delete text",
+        shortcut: "Del",
         danger: true,
         disabled: !canEdit,
         run: () => void arrange.removeItems(page, [item], "Delete text").catch((err) => toast(err.message, "err")),
@@ -3956,7 +3968,7 @@ async function main(): Promise<void> {
     } else {
       const obj = target.closest<HTMLElement>(".tbox")?.dataset.obj;
       const item = obj != null ? arrange.itemsOf(view).find((it) => it.objs.includes(+obj)) : frameKey ? arrange.itemsOf(view).find((it) => it.key === frameKey) : undefined;
-      if (item) return textMenu(page, item, x, y);
+      if (item) return void textMenu(page, item, x, y);
     }
     if (arrange.sel) arrange.clear();
     pageSpaceMenu(page, x, y, viewer.toPage(view, event));
@@ -4430,7 +4442,7 @@ async function main(): Promise<void> {
         arrange.restack(event.shiftKey ? (forward ? "front" : "back") : forward ? "forward" : "backward");
         return;
       }
-      if ((app.tool === "select" || app.tool === "form" || app.tool === "link") && arrange.sel) {
+      if (objectTool() && arrange.sel) {
         const step = event.shiftKey ? 10 : 1;
         const moves: Record<string, [number, number]> = {
           ArrowLeft: [-step, 0],

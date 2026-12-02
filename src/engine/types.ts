@@ -98,7 +98,9 @@ export type ClipAnnot = {
  */
 export type ClipObj = ClipAnnot | { t: 'ft'; data: FreeTextData } | { t: 'img'; m: Matrix; src: ImageSrc } | { t: 'pdf'; pdf: Uint8Array }
   | { t: 'field'; kind: 'text' | 'multiline' | 'signature' | 'checkbox' | 'radio' | 'dropdown' | 'list'; rect: Rect; name: string; options?: string[]; onValue?: string; size?: number }
-  | { t: 'link'; rect: Rect; uri?: string; page?: number };
+  | { t: 'link'; rect: Rect; uri?: string; page?: number }
+  /** text: its rich text (richtext.ts RichText; the PDF's own text as the editor would open it) */
+  | { t: 'text'; rt: { bm: number[]; [k: string]: unknown } };
 
 /** A bookmark (outline item). `path` is its position as child indices from the root. */
 export type Bookmark = { title: string; page: number; top: number | null; uri: string | null; path: number[]; children: Bookmark[] };

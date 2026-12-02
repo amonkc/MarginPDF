@@ -10,6 +10,14 @@ export interface ChangelogEntry {
 /** Release history shown by the version button, newest first. */
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.59.0",
+    date: "2026-12-03",
+    notes: [
+      "Text tool: press Esc while editing and the text stays selected. Then the arrow keys move it, Delete removes it, and Ctrl+C, Ctrl+X and Ctrl+D copy, cut and duplicate it (also in its right-click menu). Copied text from the PDF is pasted as Margin text in the closest font, as when you edit it.",
+      "Match width, height or size now resizes text boxes and lines too, not only shapes and pictures (notes keep their fixed size).",
+    ],
+  },
+  {
     version: "2.58.0",
     date: "2026-12-03",
     notes: [
@@ -784,6 +792,6 @@ const CHANGELOG: ChangelogEntry[] = [
   },
 ];
 /** Current app version (matches the newest CHANGELOG entry). */
-const VERSION = "2.58.0";
+const VERSION = "2.59.0";
 
 export { CHANGELOG, VERSION };

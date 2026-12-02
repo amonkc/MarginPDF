@@ -89,6 +89,8 @@ class Arrange {
   itemsTool = "";
   onChange: () => void = () => {
   };
+  /** Text (a line or paragraph of the PDF's, or a Margin block) as rich text, for the clipboard. Set by main. */
+  textRich: (pv: PageView, item: ArrangeItem) => RichText | null = () => null;
   /** Edits a text box: (page, annot index, change to its data, undo label). Set by main. */
   onFreeText: (page: number, annot: number, change: (d: FreeTextData) => FreeTextData, label: string) => void = () => {
   };
@@ -639,15 +641,24 @@ class Arrange {
   matchSize(dim: "w" | "h" | "both") {
     const items = this.selected();
     if (items.length < 2) return toast("Select two or more objects; the others take the size of the one you clicked last", "warn");
-    const pv = this.v.views[this.sel!.page], ref = pv.tf.box(items[0].bounds);
+    const pv = this.v.views[this.sel!.page], ref = pv.tf.box(items[0].bounds), doc = this.app.doc, page = pv.index;
     let kept = 0;
-    this.app.mutate(dim === "w" ? "Match width" : dim === "h" ? "Match height" : "Match size", { pages: [pv.index] }, () => {
+    this.app.mutate(dim === "w" ? "Match width" : dim === "h" ? "Match height" : "Match size", { pages: [page] }, async () => {
       for (const item of items.slice(1)) {
         const box = pv.tf.box(item.bounds), to = { x: box.x, y: box.y, w: dim === "h" ? box.w : ref.w, h: dim === "w" ? box.h : ref.h };
-        if (!this.resizeItem(pv, item, box, to)) kept++;
+        if (item.ft) {
+          // a text box: its box, from the top left (a callout's tip stays where it points)
+          const data = doc.readFreeText(page, item.annot!), c = [pv.inv.apply(to.x, to.y), pv.inv.apply(to.x + to.w, to.y + to.h)];
+          if (data) await renderFreeText(doc, page, item.annot!, { ...data, box: { l: Math.min(c[0][0], c[1][0]), r: Math.max(c[0][0], c[1][0]), b: Math.min(c[0][1], c[1][1]), t: Math.max(c[0][1], c[1][1]) } });
+          else kept++;
+        } else if (item.line) {
+          // a line: scaled from its start
+          const [p0, p1] = item.line, sx = box.w > 0.5 ? to.w / box.w : 1, sy = box.h > 0.5 ? to.h / box.h : 1;
+          doc.setLinePoints(page, item.annot!, p0, { x: p0.x + (p1.x - p0.x) * sx, y: p0.y + (p1.y - p0.y) * sy });
+        } else if (!this.resizeItem(pv, item, box, to)) kept++;
       }
     }).then(() => {
-      if (kept) toast(`${kept} object${kept === 1 ? "" : "s"} (text boxes, lines or notes) kept ${kept === 1 ? "its" : "their"} size`, "warn");
+      if (kept) toast(`${kept} object${kept === 1 ? "" : "s"} (notes) kept ${kept === 1 ? "its" : "their"} size`, "warn");
     }).catch((err) => toast(err.message, "err"));
   }
   /** Changes the stacking order of the selection; clears the selection afterwards. */
@@ -811,11 +822,11 @@ class Arrange {
     return true;
   }
   /**
-   * Annotations (form fields and links too), images and graphics can be duplicated / copied; not markup and
-   * redaction marks (they belong to what they mark) or text.
+   * Annotations (form fields and links too), images, graphics and text can be duplicated / copied; not markup and
+   * redaction marks (they belong to what they mark), watermarks, backgrounds or headers and footers.
    */
   canDuplicate(item: ArrangeItem): boolean {
-    return item.kind === "annot" ? !item.fixed : item.kind === "image";
+    return item.kind === "annot" ? !item.fixed : item.kind !== "block" || !/^(wm$|bg$|hf-)/.test(item.block || "");
   }
   /** What can't be copied among `items`, for a message: "Highlights", "Links and form fields". */
   notCopyable(items: ArrangeItem[]): string {
@@ -836,6 +847,11 @@ class Arrange {
     const copyable = items.filter((it) => this.canDuplicate(it)), notCopyable = items.length - copyable.length;
     if (!copyable.length) return null;
     const { items: clip, skipped } = this.app.doc.readClip(page, copyable.filter((it) => it.kind === "annot").map((it) => it.annot!), copyable.filter((it) => it.kind === "image").flatMap((it) => it.objs));
+    const pv = this.v.views[page];
+    for (const it of copyable) if ((it.kind === "line" || it.kind === "block") && pv) {
+      const rt = this.textRich(pv, it);
+      if (rt) clip.push({ t: "text", rt });
+    }
     return clip.length ? { items: clip, bounds: unionRect(copyable.map((it) => it.bounds)), skipped: notCopyable + skipped, skippedWhat: this.notCopyable(items).toLowerCase() } : null;
   }
   /**
@@ -853,6 +869,11 @@ class Arrange {
         keys = doc.writeClip(page, clip, dx, dy, author);
         if (patched) this.app.patchNextCommit(nameRadioStates);
         for (const c of clip) {
+          if (c.t === "text") {
+            const rt = c.rt as RichText, bm = rt.bm, written = await writeRichText(doc, page, { ...rt, bm: [bm[0], bm[1], bm[2], bm[3], bm[4] + dx, bm[5] + dy] });
+            keys.push("b" + written.id);
+            continue;
+          }
           if (c.t !== "ft") continue;
           const d = c.data, annot = doc.createFreeText(page, author);
           await renderFreeText(doc, page, annot, { ...d, box: { l: d.box.l + dx, r: d.box.r + dx, t: d.box.t + dy, b: d.box.b + dy }, tip: d.tip ? { x: d.tip.x + dx, y: d.tip.y + dy } : undefined });
@@ -865,7 +886,7 @@ class Arrange {
     }
     // what was pasted is selected, as far as the tool works on it (fields with Form field, links with Link)
     const pv = this.v.views[page];
-    if (pv && ["select", "form", "link"].includes(this.app.tool) && keys.length) {
+    if (pv && ["select", "form", "link", "edittext"].includes(this.app.tool) && keys.length) {
       this.invalidate(page);
       const mine = keys.filter((k) => this.itemsOf(pv).some((it) => it.key === k));
       if (!mine.length) return keys;

@@ -2605,13 +2605,13 @@ class Doc {
     return { m: matrix, rgba, w, h };
   }
   /**
-   * Paste clipboard items onto a page, offset by (dx, dy). Text boxes ("ft") are skipped (the caller
-   * recreates those). Returns ids of what was created: "o<objIndex>" for images, "a<annotIndex>" for annotations.
+   * Paste clipboard items onto a page, offset by (dx, dy). Text boxes ("ft") and text are skipped (the
+   * caller writes those). Returns ids of what was created: "o<objIndex>" for images, "a<annotIndex>" for annotations.
    */
   writeClip(index: number, items: ClipObj[], dx: number, dy: number, author: string): string[] {
     const P = this.P, lib = this.lib, mod = lib.M, created: string[] = [], shift = (r: Rect): Rect => ({ l: r.l + dx, r: r.r + dx, t: r.t + dy, b: r.b + dy });
     for (const item of items) {
-      if (item.t === "ft") continue;
+      if (item.t === "ft" || item.t === "text") continue;
       if (item.t === "pdf") {
         created.push("o" + this.addGraphic(index, item.pdf, dx, dy));
         continue;

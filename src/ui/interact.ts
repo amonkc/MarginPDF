@@ -855,17 +855,25 @@ class Interact {
   }
   /** Opens the editor on the text run starting with page object `objIndex` (a paragraph, a line or added text). */
   editRun(pv: PageView, objIndex: number): void {
-    const runs = groupTextRuns(this.v.textsOf(pv)), run = runs.find((r) => r.objs[0].index === objIndex);
-    if (!run) return;
+    const found = this.richOf(pv, objIndex);
+    if (!found) return;
     // text picked up with a tap: its frame goes while the editor is open
     if (this.arrange?.sel) this.arrange.clear();
+    this.openEditor(pv, found.state, found.bounds);
+  }
+  /**
+   * The text starting with page object `objIndex` as rich text, the way the editor opens it: a Margin block as it
+   * is; the PDF's own text as a paragraph (or line) in the closest font, with bold/italic guessed.
+   */
+  richOf(pv: PageView, objIndex: number): { state: EditorTarget; bounds: Rect; rd: RichText } | null {
+    const runs = groupTextRuns(this.v.textsOf(pv)), run = runs.find((r) => r.objs[0].index === objIndex);
+    if (!run) return null;
     if (run.block) {
       const rd = blockRichDoc(run);
-      this.openEditor(pv, { kind: "block", blockId: run.objs[0].margin!.id, rd, scale: matrixScale(rd.bm) }, run.bounds);
-      return;
+      return { state: { kind: "block", blockId: run.objs[0].margin!.id, rd, scale: matrixScale(rd.bm) }, bounds: run.bounds, rd };
     }
     const lines = paragraphOf(runs, run), first = lines[0].objs[0], baseFont = first.fontName.replace(/^[A-Z]{6}\+/, ""), bold = /bold|black|heavy|semibold|demi/i.test(baseFont), italic = /italic|oblique/i.test(baseFont) || Math.abs(first.matrix[2]) > 0.05 * Math.abs(first.matrix[3]), text = joinLines(lines.map((l) => l.text)), scale = matrixScale(first.matrix), matrix = unskewMatrix(first.matrix), left = Math.min(...lines.map((l) => l.bounds.l)), multi = lines.length > 1, rd: RichText = { v: 1, paras: [[{ t: text, ...(bold ? { b: bold } : {}), ...(italic ? { i: italic } : {}) }]], font: guessFontKey(first.fontName, text), size: first.fontSize, color: colorHex(first.color), align: "left", lh: multi ? Math.max(1, (lines[0].objs[0].matrix[5] - lines[1].objs[0].matrix[5]) / (first.fontSize * scale)) : 1.5, width: multi ? (Math.max(...lines.map((l) => l.bounds.r)) - left) / scale * 1.02 : undefined, bm: multi ? [matrix[0], matrix[1], matrix[2], matrix[3], left, matrix[5]] : matrix };
-    this.openEditor(pv, { kind: multi ? "para" : "object", objs: lines.flatMap((l) => l.objs), rd, scale }, unionRect(lines.map((l) => l.bounds)));
+    return { state: { kind: multi ? "para" : "object", objs: lines.flatMap((l) => l.objs), rd, scale }, bounds: unionRect(lines.map((l) => l.bounds)), rd };
   }
   /** New text: click (or drag to set a wrap width over 24 pt) to open an editor for it. */
   addTextDown(e: PointerEvent, pv: PageView): void {
@@ -942,8 +950,11 @@ class Interact {
     el.addEventListener("keydown", (e: KeyboardEvent) => {
       e.stopPropagation();
       if (e.key === "Escape") {
+        // Esc drops the changes and leaves the text selected (Delete, arrows, Ctrl+C, Ctrl+D then act on it)
         e.preventDefault();
+        const editor = this.editor, key = editor?.kind === "block" ? "b" + editor.blockId : editor && editor.kind !== "new" && editor.objs?.length ? "l" + editor.objs[0].index : null;
         this.cancelEditor();
+        if (editor && key && this.app.tool === "edittext") this.arrange?.selectKey(editor.pv, key);
       } else if ((e.metaKey || e.ctrlKey) && !e.altKey && ["b", "i", "u"].includes(e.key.toLowerCase()) && !e.shiftKey) {
         e.preventDefault();
         this.onFormatKey(e.key.toLowerCase());

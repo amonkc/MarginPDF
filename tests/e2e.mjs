@@ -1083,7 +1083,10 @@ log('more button toggles its menu', toggles);
     const base = await E(() => window.__margin.app.undoStack.length), text = tool === 'edittext';
     const select = async () => { await quiet(); await E(([p, k, t]) => { const { app, arrange, viewer } = window.__margin; app.setTool(t); arrange.selectKey(viewer.views[p], k); }, [page, key, tool]); await w(250); };
     // click
-    let p = await center(page, key); await P.mouse.click(p.x, p.y); await w(600); seen.Click = await state(); await quiet(); await E((t) => window.__margin.app.setTool(t), tool); await w(200);
+    let p = await center(page, key); await P.mouse.click(p.x, p.y); await w(600); seen.Click = await state();
+    // text: Esc leaves it selected instead
+    if (col(row, 'Click').includes('Esc selects it')) { await P.keyboard.press('Escape'); await w(400); if ((await E(() => window.__margin.arrange.sel?.key)) !== key) seen.Click += ', Esc: ' + (await E(() => window.__margin.arrange.sel?.key || 'nothing')) + ' selected'; }
+    await quiet(); await E((t) => window.__margin.app.setTool(t), tool); await w(200);
     // drag
     const g0 = await sig(page, ...meta); p = await center(page, key);
     await P.mouse.move(p.x, p.y); await P.mouse.down(); await P.mouse.move(p.x + 40, p.y + 30, { steps: 8 }); await P.mouse.up(); await w(900);
@@ -1133,6 +1136,14 @@ log('more button toggles its menu', toggles);
     if (seen.Restyle?.length) wrong.push('Restyle: ' + seen.Restyle.join(', '));
     if (seen['Right-click'] !== !col(row, 'Right-click').includes('none')) wrong.push('Right-click: ' + (seen['Right-click'] ? 'a menu' : 'none'));
     out.push(name + ': ' + (wrong.length ? wrong.join('; ') : 'ok'));
+  }
+  // Match width with several selected: a text box takes the rectangle's width
+  {
+    await reopen(); await E(() => window.__margin.app.setTool('select')); await scrollTo(2, 400);
+    const [box, rect] = [keys['Text box'][1], keys.Rectangle[1]];
+    await E(([a, b]) => { const { arrange, viewer } = window.__margin; arrange.invalidate(); arrange.sel = { page: 2, key: a }; arrange.extra = [b]; arrange.refresh(); arrange.matchSize('w'); }, [rect, box]); await w(1500);
+    const [wr, wb] = await E(([a, b]) => { const { arrange, viewer } = window.__margin; arrange.invalidate(); const it = arrange.allItems(viewer.views[2]); const wd = (k) => { const r = it.find((i) => i.key === k).bounds; return Math.round(r.r - r.l); }; return [wd(a), wd(b)]; }, [rect, box]);
+    out.push('match width: ' + (Math.abs(wr - wb) <= 1 ? 'ok' : `text box ${wb} pt, rectangle ${wr} pt`));
   }
   for (const line of out) log('capability ' + line.split(': ')[0], line.split(': ').slice(1).join(': '));
   await c.close();
