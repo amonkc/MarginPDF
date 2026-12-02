@@ -816,11 +816,17 @@ log('more button toggles its menu', toggles);
   const out = [await maxRight()];
   await pg.keyboard.press('t'); await pg.waitForTimeout(300);
   let p = await pos('Highlight (H), underline'); await pg.mouse.click(p.x, p.y); await pg.waitForTimeout(500);
-  await pg.keyboard.press('End'); await pg.keyboard.type(' And this sentence keeps going well past the right edge of the page.'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(1500);
+  await pg.keyboard.press('End'); await pg.keyboard.type(' And this sentence keeps going well past the right edge of the page.'); await pg.keyboard.press('Control+Enter'); await pg.waitForTimeout(1500);
   out.push(await maxRight(), await E(() => window.__margin.app.doc.search('right edge of the page').length));
   p = await pos('Signature (S) lets'); await pg.mouse.click(p.x, p.y); await pg.waitForTimeout(500);
-  await pg.keyboard.press('End'); await pg.keyboard.type(' Done.'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(1200);
+  await pg.keyboard.press('End'); await pg.keyboard.type(' Done.'); await pg.keyboard.press('Control+Enter'); await pg.waitForTimeout(1200);
   out.push(await E(() => { const o = window.__margin.app.doc.textObjects(0).find((x) => x.text.includes('wherever you click. Done.')); return o ? !o.margin : 'missing'; }));
+  // Enter in a line from the PDF starts a new line (as in any other text); Ctrl+Enter saves
+  p = await pos('Save PDF writes a copy'); await pg.mouse.click(p.x, p.y); await pg.waitForTimeout(500);
+  await pg.keyboard.press('End'); await pg.keyboard.press('Enter'); await pg.keyboard.type('A second line.');
+  out.push(await E(() => !!window.__margin.ix.editor));
+  await pg.keyboard.press('Control+Enter'); await pg.waitForTimeout(1200);
+  out.push(await E(() => { const { app } = window.__margin; const a = app.doc.search('Save PDF writes')[0]?.rects[0], b = app.doc.search('A second line.')[0]?.rects[0]; return a && b ? Math.round(a.b - b.t) > 0 && Math.abs(a.l - b.l) < 2 : 'missing'; }));
   log('long edits wrap at the margin', out);
   await c.close();
 }

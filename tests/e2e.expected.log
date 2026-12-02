@@ -1,4 +1,4 @@
-version v2.55.0
+version v2.55.1
 pages [3,[612,792],[612,792],[612,792]]
 search Margin 2
 annots0 [[9,96,397,"246,214,74"],[1,520,680,"246,214,74"]]
@@ -114,7 +114,7 @@ touch text ["true,","Choose","Choose Text (T), then click any line on this page 
 text dropped on text ["Edit text","Choose Text (T), then click any line on this page and change it."]
 marks move with text ["quick brown fox,true,true,false,false","Highlights, notes and drawings,true,false,true,true"]
 stops at the page edge [612,612,0]
-long edits wrap at the margin [562,562,1,true]
+long edits wrap at the margin [562,562,1,true,true,true]
 paste plain text ["edittext,2","true,true,true"]
 editor on the baseline ["sarabun:true","noto-sans-sc:true","helv:true"]
 editor uses the real bold face ["400","400+700",true]

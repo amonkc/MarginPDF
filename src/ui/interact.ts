@@ -943,8 +943,8 @@ class Interact {
       } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "x") {
         e.preventDefault();
         this.onFormatKey("x");
-      } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey || target.kind === "object" && !e.shiftKey)) {
-        // a single-line object commits on Enter; otherwise Ctrl/Cmd+Enter
+      } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+        // Enter starts a new line in any text (a line from the PDF becomes a paragraph); Ctrl/Cmd+Enter saves
         e.preventDefault();
         this.commitEditor();
       }

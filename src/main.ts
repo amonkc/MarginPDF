@@ -1480,9 +1480,7 @@ async function main(): Promise<void> {
           class: "hint",
           text: !interact.editor
             ? "Click text to edit it, or drag it to move it. Click an empty spot to type new text (drag across to set a wrap width)."
-            : interact.editor.kind === "object"
-              ? "Enter to save · Shift+Enter adds a line · Esc cancels"
-              : interact.editor.kind === "new"
+            : interact.editor.kind === "new"
                 ? "Select words to style them · Ctrl+Enter or click outside to finish"
                 : "Select words to style them · Ctrl+Enter or click outside to save · Esc cancels",
         }),
