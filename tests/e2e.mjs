@@ -1063,6 +1063,8 @@ log('more button toggles its menu', toggles);
     await E(() => { const { ix } = window.__margin; if (ix.editor) ix.cancelEditor(); ix.textbox?.open?.done(false); document.activeElement?.blur?.(); }); await w(150);
   };
   const undoTo = async (n) => { await E(async (n) => { const { app } = window.__margin; while (app.undoStack.length > n) app.undo(); }, n); await w(500); };
+  // the words of the Restyle column and the ribbon controls (by label) they stand for
+  const RESTYLE = { colour: /colou?r$/i, outline: /^Outline/, fill: /^Fill/, width: /width$/i, dash: /^Dashed/, arrowheads: /^Arrowheads$/, opacity: /^Opacity$/, font: /^Font$/, size: /^Font size/, bold: /^Bold$/, italic: /^Italic$/, alignment: /^Alignment$/, border: /^Border$/, stamp: /^Stamp$/, rotate: /^Rotate/, flip: /^Flip/, crop: /^Crop$/, replace: /^Replace$/, align: /^Align/, order: /^Bring to front/ };
   const out = [];
   for (const row of rows) {
     const name = row[0], tool = TOOLS[col(row, 'Tool')], seen = {};
@@ -1099,6 +1101,15 @@ log('more button toggles its menu', toggles);
       if (h) { await P.mouse.move(h.x, h.y); await P.mouse.down(); await P.mouse.move(h.x + 40, h.y + 20, { steps: 8 }); await P.mouse.up(); await w(800); }
       const s1 = await item(page, key); seen.Resize = !!h && !!s1 && (Math.abs((s1.r - s1.l) - (s0.r - s0.l)) > 2 || Math.abs((s1.t - s1.b) - (s0.t - s0.b)) > 2); await quiet(); await undoTo(base);
     }
+    // restyle (Select): the ribbon's controls while it is selected
+    if (tool === 'select') {
+      await select();
+      const labels = await E(() => [...document.querySelectorAll('.ribbon [aria-label], .ribbon [title], .ribbon .rlabel, .ribbon .btn')].map((e) => e.getAttribute('aria-label') || e.getAttribute('title') || e.textContent.trim()));
+      const cell = col(row, 'Restyle'), has = (word) => !!RESTYLE[word] && labels.some((l) => RESTYLE[word].test(l));
+      const words = works(cell) ? cell.slice(1).replace(/\(.*?\)/g, '').split(',').map((x) => x.trim()).filter(Boolean) : [];
+      seen.Restyle = works(cell) ? words.filter((word) => !has(word)).map((word) => 'no ' + word) : ['colour', 'width', 'opacity', 'stamp'].filter(has).map((word) => 'has ' + word);
+      await quiet();
+    }
     // keyboard: arrow, Delete, Copy (then Paste), Duplicate
     for (const [h, keysPressed] of [['Arrow keys', ['ArrowRight']], ['Duplicate', ['Control+d']], ['Copy', ['Control+c', 'Control+v']], ['Delete key', ['Delete']]]) {
       await select(); const g = await sig(page, ...meta), n0 = await count();
@@ -1119,6 +1130,7 @@ log('more button toggles its menu', toggles);
     const wrong = [];
     if (!col(row, 'Click').startsWith(seen.Click) && !(col(row, 'Click') === '—' && seen.Click === '—')) wrong.push('Click: ' + seen.Click);
     for (const h of ['Drag', 'Resize', 'Arrow keys', 'Delete key', 'Copy', 'Duplicate']) if (seen[h] !== works(col(row, h))) wrong.push(h + ': ' + (seen[h] ? 'works' : 'doesn\'t'));
+    if (seen.Restyle?.length) wrong.push('Restyle: ' + seen.Restyle.join(', '));
     if (seen['Right-click'] !== !col(row, 'Right-click').includes('none')) wrong.push('Right-click: ' + (seen['Right-click'] ? 'a menu' : 'none'));
     out.push(name + ': ' + (wrong.length ? wrong.join('; ') : 'ok'));
   }

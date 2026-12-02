@@ -1,5 +1,5 @@
 import { moveSlop } from './gesture';
-import { unionRect, ANNOT, ANNOT_NAMES, isTextMarkup, Affine } from '../engine/pdfium';
+import { unionRect, ANNOT, ANNOT_NAMES, isTextMarkup, Affine, nameRadioStates } from '../engine/pdfium';
 import { decodeRichText, writeRichText } from '../engine/richtext';
 import { removeObjects, removeById } from '../engine/text';
 import { renderFreeText } from '../engine/richtext';
@@ -811,11 +811,11 @@ class Arrange {
     return true;
   }
   /**
-   * Annotations, images and graphics can be duplicated / copied; not markup and redaction marks (they belong to
-   * what they mark), links, form fields or text.
+   * Annotations (form fields and links too), images and graphics can be duplicated / copied; not markup and
+   * redaction marks (they belong to what they mark) or text.
    */
   canDuplicate(item: ArrangeItem): boolean {
-    return item.kind === "annot" ? !item.fixed && item.label !== "Link" && item.label !== "Form field" : item.kind === "image";
+    return item.kind === "annot" ? !item.fixed : item.kind === "image";
   }
   /** What can't be copied among `items`, for a message: "Highlights", "Links and form fields". */
   notCopyable(items: ArrangeItem[]): string {
@@ -845,10 +845,13 @@ class Arrange {
    */
   async paste(page: number, clip: ClipObj[], dx: number, dy: number, label: string): Promise<string[]> {
     const doc = this.app.doc, author = this.app.settings.author;
+    // Fields belong to the document's form; radio buttons and signature fields are finished when it is saved.
+    const fields = clip.filter((c) => c.t === "field"), patched = fields.some((c) => c.kind === "radio" || c.kind === "signature");
     let keys: string[] = [];
     try {
-      await this.app.mutate(label, { pages: [page] }, async () => {
+      await this.app.mutate(label, fields.length ? { pages: "all", structure: patched } : { pages: [page] }, async () => {
         keys = doc.writeClip(page, clip, dx, dy, author);
+        if (patched) this.app.patchNextCommit(nameRadioStates);
         for (const c of clip) {
           if (c.t !== "ft") continue;
           const d = c.data, annot = doc.createFreeText(page, author);
@@ -860,10 +863,14 @@ class Arrange {
       toast((err as Error).message, "err");
       return [];
     }
-    if (this.app.tool === "select" && keys.length) {
+    // what was pasted is selected, as far as the tool works on it (fields with Form field, links with Link)
+    const pv = this.v.views[page];
+    if (pv && ["select", "form", "link"].includes(this.app.tool) && keys.length) {
       this.invalidate(page);
-      this.sel = { page: page, key: keys[0] };
-      this.extra = keys.slice(1);
+      const mine = keys.filter((k) => this.itemsOf(pv).some((it) => it.key === k));
+      if (!mine.length) return keys;
+      this.sel = { page: page, key: mine[0] };
+      this.extra = mine.slice(1);
       this.refresh();
       this.onChange();
     }

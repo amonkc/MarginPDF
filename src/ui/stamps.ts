@@ -1,6 +1,6 @@
 import { stampAppearance } from '../engine/text';
 import { toast } from './dom';
-import type { Pt, RGBA } from '../engine/types';
+import type { Pt, Rect, RGBA } from '../engine/types';
 import type { App } from '../app';
 import type { PageView } from './viewer';
 
@@ -61,4 +61,18 @@ async function placeStamp(app: App, page: Pick<PageView, "index">, at: Pt): Prom
   return placed;
 }
 
-export { STAMPS, placeStamp };
+/**
+ * Redraws stamp `index` on `page` as another stamp, centred where it is and as tall as it is now (a stamp that
+ * was resized stays that size), as one undoable step.
+ */
+async function restamp(app: App, page: number, index: number, rect: Rect, stamp: { label: string; color: RGBA; sub?: string }): Promise<void> {
+  const center = { x: (rect.l + rect.r) / 2, y: (rect.b + rect.t) / 2 };
+  await app.mutate("Change stamp", { pages: [page] }, async () => {
+    const drawn = await stampAppearance(stamp, center), k = (rect.t - rect.b) / Math.max(1, drawn.rect.t - drawn.rect.b), fmt = (v: number) => (Math.round(v * 1e3) / 1e3).toString();
+    const box = { l: center.x + (drawn.rect.l - center.x) * k, r: center.x + (drawn.rect.r - center.x) * k, b: center.y + (drawn.rect.b - center.y) * k, t: center.y + (drawn.rect.t - center.y) * k };
+    const ap = `q ${fmt(k)} 0 0 ${fmt(k)} ${fmt(center.x * (1 - k))} ${fmt(center.y * (1 - k))} cm\n${drawn.content}\nQ`;
+    app.doc.setDrawnStamp(page, index, box, stamp.sub ? `${stamp.label} — ${stamp.sub}` : stamp.label, ap);
+  }).catch((err: Error) => toast(err.message, "err"));
+}
+
+export { STAMPS, placeStamp, restamp };

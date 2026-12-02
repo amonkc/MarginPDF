@@ -92,7 +92,13 @@ export type ClipAnnot = {
   images?: { m: Matrix; rgba: Uint8ClampedArray; w: number; h: number }[];
 };
 /** `pdf`: a graphic (form XObject) as a one-page PDF holding only it, at its place on the page it came from. */
-export type ClipObj = ClipAnnot | { t: 'ft'; data: FreeTextData } | { t: 'img'; m: Matrix; src: ImageSrc } | { t: 'pdf'; pdf: Uint8Array };
+/**
+ * `field`: a form field as Margin would create it (its kind, name, choices, a radio button's value, text size);
+ * `link`: a link to a web address or a page.
+ */
+export type ClipObj = ClipAnnot | { t: 'ft'; data: FreeTextData } | { t: 'img'; m: Matrix; src: ImageSrc } | { t: 'pdf'; pdf: Uint8Array }
+  | { t: 'field'; kind: 'text' | 'multiline' | 'signature' | 'checkbox' | 'radio' | 'dropdown' | 'list'; rect: Rect; name: string; options?: string[]; onValue?: string; size?: number }
+  | { t: 'link'; rect: Rect; uri?: string; page?: number };
 
 /** A bookmark (outline item). `path` is its position as child indices from the root. */
 export type Bookmark = { title: string; page: number; top: number | null; uri: string | null; path: number[]; children: Bookmark[] };

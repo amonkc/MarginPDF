@@ -10,6 +10,15 @@ export interface ChangelogEntry {
 /** Release history shown by the version button, newest first. */
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.58.0",
+    date: "2026-12-03",
+    notes: [
+      "Form fields and links can be copied, cut, pasted and duplicated (Ctrl+C, X, V, D, or their right-click menu) with the Form field and Link tools. A copied field gets a name of its own (“Email” becomes “Email 2”); a copied radio button joins its group with a value of its own.",
+      "Lines, arrows and drawings: their width, dashes and arrowheads are in the ribbon while one is selected, as well as in the right-click menu.",
+      "Stamps can be changed after placing: pick another stamp in the ribbon and it is redrawn in the same place and size.",
+    ],
+  },
+  {
     version: "2.57.0",
     date: "2026-12-03",
     notes: [
@@ -775,6 +784,6 @@ const CHANGELOG: ChangelogEntry[] = [
   },
 ];
 /** Current app version (matches the newest CHANGELOG entry). */
-const VERSION = "2.57.0";
+const VERSION = "2.58.0";
 
 export { CHANGELOG, VERSION };

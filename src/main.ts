@@ -62,7 +62,7 @@ import { printDialog } from "./ui/print";
 import { protectDialog } from "./ui/protect";
 import { replaceAt, replaceAll, countMatches } from "./ui/replace";
 import { Spelling } from "./ui/spell";
-import { STAMPS } from "./ui/stamps";
+import { STAMPS, restamp } from "./ui/stamps";
 import { TextBoxes } from "./ui/textbox";
 import { pageActions, Thumbs } from "./ui/thumbs";
 import { Viewer } from "./ui/viewer";
@@ -812,6 +812,96 @@ async function main(): Promise<void> {
    * its change event (on a phone, tapping back into the text does both), so it is applied first.
    */
   let pendingField: (() => void) | null = null;
+  /** Ribbon chips for a stroke's width (1, 2, 4, 8 pt) and dashes. */
+  function strokeChips(style: AnnotStyle, setStyle: (patch: Partial<AnnotStyle>, label: string) => unknown, what: "Outline" | "Line"): HTMLElement {
+    return h(
+      "div",
+      { class: "chips", role: "radiogroup", "aria-label": `${what} width` },
+      ...[1, 2, 4, 8].map((width) => {
+        const isOn = Math.abs(style.width - width) < 0.26;
+        return h(
+          "button",
+          {
+            class: "chip" + (isOn ? " on" : ""),
+            type: "button",
+            role: "radio",
+            "aria-checked": String(isOn),
+            title: `${width} pt`,
+            onclick: () => setStyle({ width }, `${what} width`),
+          },
+          h("span", { class: "wline", style: { height: Math.min(width, 6) + "px" } }),
+          h("span", { class: "num", text: `${width}` }),
+        );
+      }),
+      h(
+        "button",
+        {
+          class: "chip" + (style.dashed ? " on" : ""),
+          type: "button",
+          "aria-pressed": String(style.dashed),
+          title: `Dashed ${what.toLowerCase()}`,
+          onclick: () => setStyle({ dashed: !style.dashed }, style.dashed ? `Solid ${what.toLowerCase()}` : `Dashed ${what.toLowerCase()}`),
+        },
+        "Dashed",
+      ),
+    );
+  }
+  /** Ribbon chips for a line's arrowheads: none, at the end, the start or both; open or filled; reverse. */
+  function arrowChips(page: number, index: number, ends: [LineEnd, LineEnd], setStyle: (patch: Partial<AnnotStyle>, label: string) => unknown): HTMLElement[] {
+    const head = ends[1] !== "None" ? ends[1] : ends[0] !== "None" ? ends[0] : "OpenArrow";
+    const arrows = (ends[0] !== "None" ? 1 : 0) | (ends[1] !== "None" ? 2 : 0);
+    const chip = (text: string, title: string, on: boolean, run: () => unknown) =>
+      h("button", { class: "chip" + (on ? " on" : ""), type: "button", role: "radio", "aria-checked": String(on), title, "aria-label": title, onclick: run }, text);
+    const out: HTMLElement[] = [
+      h(
+        "div",
+        { class: "chips", role: "radiogroup", "aria-label": "Arrowheads" },
+        ...([[0, "—", "No arrowheads"], [2, "→", "Arrowhead at the end"], [1, "←", "Arrowhead at the start"], [3, "↔", "Arrowheads at both ends"]] as const).map(([v, text, title]) =>
+          chip(text, title, v === arrows, () => setStyle({ ends: [v & 1 ? head : "None", v & 2 ? head : "None"] }, "Arrowheads")),
+        ),
+      ),
+    ];
+    if (arrows)
+      out.push(
+        h(
+          "div",
+          { class: "chips", role: "radiogroup", "aria-label": "Arrowhead style" },
+          ...(["OpenArrow", "ClosedArrow"] as LineEnd[]).map((v) =>
+            chip(v === "OpenArrow" ? "Open" : "Filled", v === "OpenArrow" ? "Open arrowheads" : "Filled arrowheads", v === head, () =>
+              setStyle({ ends: [ends[0] !== "None" ? v : "None", ends[1] !== "None" ? v : "None"] }, "Arrowhead style"),
+            ),
+          ),
+        ),
+      );
+    if (arrows === 1 || arrows === 2)
+      out.push(
+        h("button", {
+          class: "btn ghost small",
+          type: "button",
+          text: "Reverse",
+          title: "Reverse direction",
+          onclick: () => app.mutate("Reverse arrow", { pages: [page] }, () => app.doc.reverseLine(page, index)).catch((err) => toast(err.message, "err")),
+        }),
+      );
+    return out;
+  }
+  /** A stamp's picker: choosing another stamp redraws it in place (keeping its date line, if it has one). */
+  function stampPicker(page: number, index: number, annot: AnnotInfo): HTMLElement {
+    const [label, sub] = annot.contents.split(" — ");
+    const known = STAMPS.find((stamp) => stamp.label === label);
+    const select = h(
+      "select",
+      { class: "rselect", "aria-label": "Stamp" },
+      ...(known ? [] : [h("option", { value: "", text: label, selected: true })]),
+      h("optgroup", { label: "English" }, ...STAMPS.filter((stamp) => !stamp.key.startsWith("th-")).map((stamp) => h("option", { value: stamp.key, text: stamp.label, selected: stamp === known }))),
+      h("optgroup", { label: "ไทย" }, ...STAMPS.filter((stamp) => stamp.key.startsWith("th-")).map((stamp) => h("option", { value: stamp.key, text: stamp.label, selected: stamp === known }))),
+    ) as HTMLSelectElement;
+    select.addEventListener("change", () => {
+      const stamp = STAMPS.find((s) => s.key === select.value);
+      if (stamp) void restamp(app, page, index, annot.rect, { label: stamp.label, color: stamp.color, sub });
+    });
+    return field("Stamp", select);
+  }
   function renderRibbon(): void {
     if (pendingField) {
       const apply = pendingField;
@@ -936,38 +1026,7 @@ async function main(): Promise<void> {
                   true,
                 ),
               ),
-              h(
-                "div",
-                { class: "chips", role: "radiogroup", "aria-label": "Outline width" },
-                ...[1, 2, 4, 8].map((width) => {
-                  const isOn = Math.abs(style.width - width) < 0.26;
-                  return h(
-                    "button",
-                    {
-                      class: "chip" + (isOn ? " on" : ""),
-                      type: "button",
-                      role: "radio",
-                      "aria-checked": String(isOn),
-                      title: `${width} pt`,
-                      onclick: () => setStyle({ width }, "Outline width"),
-                    },
-                    h("span", { class: "wline", style: { height: Math.min(width, 6) + "px" } }),
-                    h("span", { class: "num", text: `${width}` }),
-                  );
-                }),
-                h(
-                  "button",
-                  {
-                    class: "chip" + (style.dashed ? " on" : ""),
-                    type: "button",
-                    "aria-pressed": String(style.dashed),
-                    title: "Dashed outline",
-                    onclick: () =>
-                      setStyle({ dashed: !style.dashed }, style.dashed ? "Solid outline" : "Dashed outline"),
-                  },
-                  "Dashed",
-                ),
-              ),
+              strokeChips(style, setStyle, "Outline"),
               opacityField(style.opacity, (opacity) => setStyle({ opacity }, "Opacity")),
             );
           } else if (annot.subtype !== 13 && annot.color) {
@@ -991,17 +1050,15 @@ async function main(): Promise<void> {
             ) {
               const style = app.doc.annotStyle(sel.page, sel.index);
               if (style) {
-                items.push(
-                  opacityField(style.opacity, (opacity) =>
-                    app
-                      .mutate("Opacity", { pages: [sel.page] }, () =>
-                        app.doc.setAnnotStyle(sel.page, sel.index, { opacity }),
-                      )
-                      .catch((err) => toast(err.message, "err")),
-                  ),
-                );
+                const setStyle = (patch: Partial<AnnotStyle>, label: string) => mutateAnnotStyle(sel.page, sel.index, patch, label);
+                // lines and drawings: the same width, dashes (and for lines, arrowheads) as their menu
+                if (annot.subtype === ANNOT.LINE || annot.subtype === ANNOT.INK) items.push(strokeChips(style, setStyle, "Line"));
+                if (annot.subtype === ANNOT.LINE && style.ends) items.push(...arrowChips(sel.page, sel.index, style.ends, setStyle));
+                items.push(opacityField(style.opacity, (opacity) => setStyle({ opacity }, "Opacity")));
               }
             }
+          } else if (annot.subtype === ANNOT.STAMP && annot.contents !== "Signature" && app.doc.isDrawnStamp(sel.page, sel.index)) {
+            items.push(stampPicker(sel.page, sel.index, annot));
           }
         }
       }
@@ -3177,16 +3234,18 @@ async function main(): Promise<void> {
     const { locked, perms } = app.limits;
     return !locked || !!(perms & 16);
   };
-  /** The objects that Copy/Cut would act on: the Select tool's selection. */
+  /** The tools whose selection Copy, Cut and Duplicate act on. */
+  const objectTool = () => app.tool === "select" || app.tool === "form" || app.tool === "link";
+  /** The objects that Copy/Cut would act on: the selection of Select, or of the Form field or Link tool. */
   function objectSelection(): { page: number; items: ArrangeItem[] } | null {
-    if (app.tool === "select" && arrange.sel && !arrange.cropping) {
+    if (objectTool() && arrange.sel && !arrange.cropping) {
       const items = arrange.selected();
       return items.length ? { page: arrange.sel.page, items } : null;
     }
     return null;
   }
   /** Whether the permissions allow changing these items: page content needs modify, annotations annotate. */
-  const canChange = (items: ArrangeItem[]) => (items.some((item) => item.kind !== "annot") ? canModify() : canAnnotate());
+  const canChange = (items: ArrangeItem[]) => (items.some((item) => item.kind !== "annot" || item.label === "Form field" || item.label === "Link") ? canModify() : canAnnotate());
   /**
    * Copies (or cuts) the selected objects to the object clipboard. Returns the marker text for the system
    * clipboard, or null when nothing could be copied.
@@ -3277,8 +3336,11 @@ async function main(): Promise<void> {
     if (!clip) return toast("Nothing copied yet. Select an annotation or picture and press Ctrl+C.", "warn", 4e3);
     if (expectId && clip.id !== expectId)
       return toast("Those copied objects are no longer available: copy them again.", "warn");
-    if (!(clip.items.some((item) => item.t === "img" || item.t === "pdf") ? canModify() : canAnnotate()))
+    if (!(clip.items.some((item) => item.t === "img" || item.t === "pdf" || item.t === "field" || item.t === "link") ? canModify() : canAnnotate()))
       return toast("This PDF’s permissions don’t allow adding these", "warn");
+    // fields are pasted into the Form field tool and links into the Link tool, where they can be selected
+    const tool = clip.items.every((item) => item.t === "field") ? "form" : clip.items.every((item) => item.t === "link") ? "link" : "select";
+    if (app.tool !== tool) app.setTool(tool);
     // The page in view (where the user has scrolled to), unless pasting at a spot.
     const page = at?.page ?? app.currentPage;
     const view = viewer.views[page];
@@ -3320,14 +3382,7 @@ async function main(): Promise<void> {
       dy,
       clip.count > 1 ? `Paste ${clip.count} objects` : "Paste",
     );
-    if (keys.length && app.tool !== "select") {
-      app.setTool("select");
-      arrange.invalidate(page);
-      arrange.sel = { page, key: keys[0] };
-      arrange.extra = keys.slice(1);
-      arrange.refresh();
-      renderRibbon();
-    }
+    if (keys.length) renderRibbon();
   }
   /** Cut, Copy and Paste entries for the object menus. */
   const clipboardItems = (clip: ObjClip | null, canEdit: boolean): MenuItem[] => {
@@ -3734,7 +3789,7 @@ async function main(): Promise<void> {
         {
           label: clip.count === 1 ? "Paste here" : `Paste ${clip.count} objects here`,
           shortcut: "Ctrl+V",
-          disabled: !(clip.items.some((item) => item.t === "img" || item.t === "pdf") ? canEdit : canAnnot),
+          disabled: !(clip.items.some((item) => item.t === "img" || item.t === "pdf" || item.t === "field" || item.t === "link") ? canEdit : canAnnot),
           run: () => pasteObjects(null, { page, p: point }),
         },
         "sep",
@@ -3777,11 +3832,16 @@ async function main(): Promise<void> {
     openMenu(clientX, clientY, menu);
   }
   /** Right-click menu for a link with Select. */
-  function linkMenu(page: number, index: number, clientX: number, clientY: number, anchor?: HTMLElement): void {
+  async function linkMenu(page: number, index: number, clientX: number, clientY: number, anchor?: HTMLElement): Promise<void> {
     const link = interact.links?.of(page).find((l: LinkInfo) => l.index === index);
     if (!link || !interact.links) return;
     const { locked, perms } = app.limits;
     const canEdit = !locked || !!(perms & 8);
+    // with the Link tool the link is selected, so it can be copied and duplicated
+    const clip = app.tool === "link" ? await getObjClip() : null;
+    const objectRows: MenuItem[] = app.tool === "link"
+      ? [...clipboardItems(clip, canEdit), { label: "Duplicate", shortcut: "Ctrl+D", disabled: !canEdit, run: () => void arrange.duplicate(page) }, "sep"]
+      : [];
     const target = link.uri ? link.uri : link.page != null && link.page >= 0 ? `page ${link.page + 1}` : "nowhere";
     openMenu(
       clientX,
@@ -3807,6 +3867,7 @@ async function main(): Promise<void> {
             ]
           : []),
         "sep",
+        ...objectRows,
         { label: "Edit link…", disabled: !canEdit, run: () => interact.links!.editDialog(page, link) },
         {
           label: "Remove link",
@@ -3822,10 +3883,10 @@ async function main(): Promise<void> {
     );
   }
   /** Right-click menu for a form field with the Form field tool. */
-  function fieldMenu(page: number, index: number, clientX: number, clientY: number, anchor?: HTMLElement): void {
+  async function fieldMenu(page: number, index: number, clientX: number, clientY: number, anchor?: HTMLElement): Promise<void> {
     const field = viewer.fieldsOf(viewer.views[page]).find((f: FieldInfo) => f.index === index);
     if (!field || !interact.forms) return;
-    const canEdit = canModify();
+    const canEdit = canModify(), clip = await getObjClip();
     selectForMenu(page, "a" + index);
     openMenu(
       clientX,
@@ -3833,6 +3894,9 @@ async function main(): Promise<void> {
       [
         { heading: `Field “${field.name.length > 30 ? field.name.slice(0, 29) + "…" : field.name}”` },
         { label: "Edit field…", disabled: !canEdit, run: () => interact.forms!.editDialog(page, field) },
+        "sep",
+        ...clipboardItems(clip, canEdit),
+        { label: "Duplicate", shortcut: "Ctrl+D", disabled: !canEdit, run: () => void arrange.duplicate(page) },
         "sep",
         {
           label: "Delete field",
@@ -3881,13 +3945,13 @@ async function main(): Promise<void> {
     if (app.tool === "form") {
       const box = target.closest<HTMLElement>(".fbox");
       const index = box ? +box.dataset.field! : frameKey ? +frameKey.slice(1) : -1;
-      if (index >= 0) return fieldMenu(page, index, x, y, box || undefined);
+      if (index >= 0) return void fieldMenu(page, index, x, y, box || undefined);
     } else if (app.tool === "link") {
       const box = target.closest<HTMLElement>(".lbox");
       const index = box ? +box.dataset.link! : frameKey ? +frameKey.slice(1) : -1;
       if (index >= 0) {
         selectForMenu(page, "a" + index);
-        return linkMenu(page, index, x, y, box || undefined);
+        return void linkMenu(page, index, x, y, box || undefined);
       }
     } else {
       const obj = target.closest<HTMLElement>(".tbox")?.dataset.obj;
@@ -4341,7 +4405,7 @@ async function main(): Promise<void> {
         }
       }
       if (mod && !event.shiftKey && event.key.toLowerCase() === "d") {
-        if (app.tool === "select" && arrange.sel && !arrange.cropping) {
+        if (objectTool() && arrange.sel && !arrange.cropping) {
           event.preventDefault();
           if (canChange(arrange.selected())) {
             arrange.duplicate(arrange.sel.page);

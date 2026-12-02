@@ -10,7 +10,8 @@ to declare on purpose. A ✗ is checked like a —, so fixing one means changing
 
 ## 1. Things on a page × what you can do with them
 
-With a mouse and keyboard, in the tool named (Select unless noted). The PDF's own text (its lines and the
+With a mouse and keyboard, in the tool named (Select unless noted). *Restyle* is what the ribbon offers while it is
+selected (checked for the things worked with Select). The PDF's own text (its lines and the
 paragraphs they form) and Margin's paragraphs are worked with the Text tool, form fields with the Form field tool
 and links with the Link tool; everything else with Select.
 
@@ -19,30 +20,31 @@ and links with the Link tool; everything else with Select.
 | PDF line | Text | edits it | ✓ | ✓ width handle | ✓ | ✓ while editing | ✗ | ✗ | ✗ | ✗ | ✓ edit, delete |
 | PDF paragraph | Text | edits it | ✓ | ✓ width handle | ✓ | ✓ while editing | ✗ | ✗ | ✗ | ✗ | ✓ edit, delete |
 | Margin paragraph | Text | edits it | ✓ | ✓ width handle | ✓ | ✓ while editing | ✗ | ✗ | ✗ | ✗ | ✓ edit, delete |
-| Text box | Select | selects | ✓ | ✓ | ✓ double-click | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Callout | Select | selects | ✓ | ✓ (tip: its own handle) | ✓ double-click | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Text box | Select | selects | ✓ | ✓ | ✓ double-click | ✓ font, size, bold, italic, alignment, colour, fill, border | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Callout | Select | selects | ✓ | ✓ (tip: its own handle) | ✓ double-click | ✓ font, size, bold, italic, alignment, colour, fill, border | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Note | Select | selects | ✓ | — fixed-size icon | ✓ comment | ✓ colour | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Highlight | Select | selects | — stays on its text | — | ✓ comment | ✓ colour; opacity in menu | — | ✓ | — tied to its text | — | ✓ |
-| Underline | Select | selects | — stays on its text | — | ✓ comment | ✓ colour; opacity in menu | — | ✓ | — tied to its text | — | ✓ |
-| Strikeout | Select | selects | — stays on its text | — | ✓ comment | ✓ colour; opacity in menu | — | ✓ | — tied to its text | — | ✓ |
+| Highlight | Select | selects | — stays on its text | — | ✓ comment | ✓ colour, opacity | — | ✓ | — tied to its text | — | ✓ |
+| Underline | Select | selects | — stays on its text | — | ✓ comment | ✓ colour, opacity | — | ✓ | — tied to its text | — | ✓ |
+| Strikeout | Select | selects | — stays on its text | — | ✓ comment | ✓ colour, opacity | — | ✓ | — tied to its text | — | ✓ |
 | Redaction mark | Select | selects | — stays on what it marks | — | ✓ comment | ✓ colour | — | ✓ | — | — | ✓ |
-| Rectangle | Select | selects | ✓ | ✓ | ✓ comment | ✓ outline, fill, width; dash, opacity in menu | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Ellipse | Select | selects | ✓ | ✓ | ✓ comment | ✓ outline, fill, width; dash, opacity in menu | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Line / arrow | Select | selects | ✓ | ✓ end handles | ✓ comment | ✗ colour only; width, dash, ends, opacity in menu | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Drawing (ink) | Select | selects | ✓ | ✓ | ✓ comment | ✗ colour only; width, dash, opacity in menu | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Stamp | Select | selects | ✓ | ✓ | ✓ comment | ✗ none | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Rectangle | Select | selects | ✓ | ✓ | ✓ comment | ✓ outline, fill, width, dash, opacity | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Ellipse | Select | selects | ✓ | ✓ | ✓ comment | ✓ outline, fill, width, dash, opacity | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Line / arrow | Select | selects | ✓ | ✓ end handles | ✓ comment | ✓ colour, width, dash, arrowheads, opacity | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Drawing (ink) | Select | selects | ✓ | ✓ | ✓ comment | ✓ colour, width, dash, opacity | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Stamp | Select | selects | ✓ | ✓ | ✓ comment | ✓ stamp (another one, in the same place and size) | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Signature | Select | selects | ✓ | ✓ | ✓ comment | — | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Image | Select | selects | ✓ | ✓ | — | ✓ rotate, flip, crop, replace, align, order | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Graphic from the PDF | Select | selects | ✓ | ✓ | — | ✓ rotate, flip, align, order | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Form field | Form field | opens its settings | ✓ | ✓ | ✓ settings | ✓ settings | ✓ | ✓ | ✗ | ✗ | ✓ settings, delete |
-| Link | Link | opens its settings | ✓ | ✓ | ✓ settings | — | ✓ | ✓ | ✗ | ✗ | ✓ open, copy address, settings, remove |
+| Form field | Form field | opens its settings | ✓ | ✓ | ✓ settings | ✓ settings | ✓ | ✓ | ✓ | ✓ | ✓ settings, copy, duplicate, delete |
+| Link | Link | opens its settings | ✓ | ✓ | ✓ settings | — | ✓ | ✓ | ✓ | ✓ | ✓ open, copy address, copy, duplicate, settings, remove |
 | Drawing in the PDF's content (lines, boxes) | Select | — | ✗ | ✗ | — | ✗ | ✗ | ✗ | ✗ | ✗ | page menu |
 
 Across the whole table:
 - Several things selected together: drag, arrow keys, Delete, Copy and Duplicate act on all of them; resizing
   them together leaves text boxes their size (✗).
-- Copying or duplicating something that can't be says what it is ("Links can't be copied"); for markup, that it
-  belongs to its text. A graphic is copied as it is drawn (a one-page PDF on the clipboard), so it pastes into
+- Copying or duplicating something that can't be says what it is ("Redaction marks can't be copied"); for markup,
+  that it belongs to its text. A copied form field gets a name of its own ("Email" → "Email 2"); a radio button
+  joins its group with a value of its own. A graphic is copied as it is drawn (a one-page PDF on the clipboard), so it pastes into
   another document or window unchanged.
 - Right-click on empty space with the Text, Form field or Link tool opens the page menu, as with Select.
 - With a finger (see gestures.md): a tap selects (or edits text, or opens a field's or link's settings); a drag

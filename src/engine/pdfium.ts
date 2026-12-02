@@ -1759,14 +1759,14 @@ class Doc {
    * Add a link over `rect` to a URI or to the top of a page. A target page other than `index` is loaded
    * through withPage (form hooks, `loaded`/`depth` bookkeeping) for as long as the link is built.
    */
-  addLink(index: number, rect: Rect, target: LinkTarget): void {
-    if ("page" in target && target.page !== index) this.withPage(target.page, (destPage) => this.insertLink(index, rect, target, destPage));
-    else this.insertLink(index, rect, target, 0);
+  addLink(index: number, rect: Rect, target: LinkTarget): number {
+    if ("page" in target && target.page !== index) return this.withPage(target.page, (destPage) => this.insertLink(index, rect, target, destPage));
+    return this.insertLink(index, rect, target, 0);
   }
   /** addLink's work on page `index`; `destPage` is the loaded target page (0: the target is `index` itself or a URI). */
-  private insertLink(index: number, rect: Rect, target: LinkTarget, destPage: number): void {
+  private insertLink(index: number, rect: Rect, target: LinkTarget, destPage: number): number {
     const P = this.P, lib = this.lib;
-    this.withPage(index, (page) => {
+    return this.withPage(index, (page) => {
       const annot = P.FPDFPage_CreateAnnot(page, ANNOT.LINK);
       if (!annot) throw new Error("Could not create the link");
       try {
@@ -1785,6 +1785,7 @@ class Doc {
       } finally {
         P.FPDFPage_CloseAnnot(annot);
       }
+      return P.FPDFPage_GetAnnotCount(page) - 1;
     });
   }
   setLinePoints(index: number, annotIndex: number, a: Pt, b: Pt): void {
@@ -1865,6 +1866,42 @@ class Doc {
         P.FPDFPage_CloseAnnot(annot);
       }
       return P.FPDFPage_GetAnnotCount(page) - 1;
+    });
+  }
+  /** Whether a stamp is one Margin drew (text stamps; not pictures or signatures). */
+  isDrawnStamp(index: number, annotIndex: number): boolean {
+    const P = this.P;
+    return this.withPage(index, (page) => {
+      const annot = P.FPDFPage_GetAnnot(page, annotIndex);
+      if (!annot) return false;
+      try {
+        return P.FPDFAnnot_GetSubtype(annot) === ANNOT.STAMP && !!P.FPDFAnnot_HasKey(annot, "MarginAP") && !this.hasImageObjects(annot);
+      } finally {
+        P.FPDFPage_CloseAnnot(annot);
+      }
+    });
+  }
+  private hasImageObjects(annot: number): boolean {
+    const P = this.P;
+    for (let k = 0, n = P.FPDFAnnot_GetObjectCount(annot); k < n; k++) if (P.FPDFPageObj_GetType(P.FPDFAnnot_GetObject(annot, k)) === 3) return true;
+    return false;
+  }
+  /** Redraws a drawn stamp: new box, text (/Contents) and appearance. */
+  setDrawnStamp(index: number, annotIndex: number, rect: Rect, contents: string, ap: string): void {
+    const P = this.P, lib = this.lib;
+    this.withPage(index, (page) => {
+      const annot = P.FPDFPage_GetAnnot(page, annotIndex);
+      if (!annot) throw new Error("That stamp is gone");
+      try {
+        setAnnotRect(lib, annot, rect);
+        const contentsPtr = lib.wstr(contents), apPtr = lib.wstr(ap), datePtr = lib.wstr(pdfDate());
+        P.FPDFAnnot_SetStringValue(annot, "Contents", contentsPtr);
+        P.FPDFAnnot_SetAP(annot, 0, apPtr);
+        P.FPDFAnnot_SetStringValue(annot, "M", datePtr);
+        [contentsPtr, apPtr, datePtr].forEach((ptr) => lib.free(ptr));
+      } finally {
+        P.FPDFPage_CloseAnnot(annot);
+      }
     });
   }
   // ---- Images ----------------------------------------------------------------------------------
@@ -2361,6 +2398,12 @@ class Doc {
     const P = this.P, lib = this.lib, items: ClipObj[] = [];
     let skipped = 0;
     for (const annotIndex of annotIndices) {
+      const special = this.readFieldOrLink(index, annotIndex);
+      if (special !== undefined) {
+        if (special) items.push(special);
+        else skipped++;
+        continue;
+      }
       const clip = this.withPage(index, (page): ClipAnnot | null => {
         const annot = P.FPDFPage_GetAnnot(page, annotIndex);
         if (!annot) return null;
@@ -2446,6 +2489,44 @@ class Doc {
       items.push({ t: "img", m: info.matrix, src: { rgba: px.rgba, w: px.w, h: px.h } });
     }
     return { items, skipped };
+  }
+  /**
+   * A form field or link as clipboard data; null for one that can't be copied (a push button), undefined when
+   * the annotation is neither.
+   */
+  readFieldOrLink(index: number, annotIndex: number): ClipObj | null | undefined {
+    const P = this.P, info = this.withPage(index, (page) => {
+      const annot = P.FPDFPage_GetAnnot(page, annotIndex);
+      if (!annot) return null;
+      try {
+        return { subtype: P.FPDFAnnot_GetSubtype(annot), sig: !!P.FPDFAnnot_HasKey(annot, "MarginSig") };
+      } finally {
+        P.FPDFPage_CloseAnnot(annot);
+      }
+    });
+    if (info?.subtype === ANNOT.LINK) {
+      const link = this.links(index).find((l) => l.index === annotIndex);
+      return link && (link.uri || link.page != null && link.page >= 0) ? { t: "link", rect: link.rect, ...(link.uri ? { uri: link.uri } : { page: link.page }) } : null;
+    }
+    if (info?.subtype !== ANNOT.WIDGET) return undefined;
+    const field = this.fields(index).find((f) => f.index === annotIndex);
+    if (!field) return null;
+    const kind = field.type === FIELD.SIGNATURE || info.sig ? "signature" : field.type === FIELD.TEXT ? (field.multiline ? "multiline" : "text") : field.type === FIELD.CHECKBOX ? "checkbox" : field.type === FIELD.RADIO ? "radio" : field.type === FIELD.COMBO ? "dropdown" : field.type === FIELD.LIST ? "list" : null;
+    if (!kind) return null;
+    const size = kind === "signature" ? 0 : this.fieldLook(index, annotIndex).size;
+    return { t: "field", kind, rect: field.rect, name: field.name, ...(field.options.length ? { options: field.options.map((o) => o.label) } : {}), ...(kind === "radio" ? { onValue: this.radioValue(index, field) } : {}), ...(size ? { size } : {}) };
+  }
+  /** A radio button's value: the one it will be given on saving (/MarginOn) for one made since, else its own. */
+  radioValue(index: number, field: FieldInfo): string {
+    const P = this.P, lib = this.lib, pending = this.withPage(index, (page) => {
+      const annot = P.FPDFPage_GetAnnot(page, field.index);
+      try {
+        return annot && P.FPDFAnnot_HasKey(annot, "MarginOn") ? lib.readW((buf, len) => P.FPDFAnnot_GetStringValue(annot, "MarginOn", buf, len)).trim() : "";
+      } finally {
+        if (annot) P.FPDFPage_CloseAnnot(annot);
+      }
+    });
+    return pending || field.exportValue.trim() || "Choice";
   }
   /**
    * A graphic (form XObject) of a page as a one-page PDF holding only it, in place: the page is copied into a new
@@ -2535,6 +2616,15 @@ class Doc {
         created.push("o" + this.addGraphic(index, item.pdf, dx, dy));
         continue;
       }
+      if (item.t === "link") {
+        const target = item.uri ? { uri: item.uri } : item.page != null ? { page: Math.min(item.page, this.pageCount - 1) } : null;
+        if (target) created.push("a" + this.addLink(index, shift(item.rect), target));
+        continue;
+      }
+      if (item.t === "field") {
+        created.push("a" + this.pasteField(index, item, shift(item.rect)));
+        continue;
+      }
       if (item.t === "img") {
         const m = item.m;
         created.push("o" + this.addImage(index, [m[0], m[1], m[2], m[3], m[4] + dx, m[5] + dy], item.src));
@@ -2600,6 +2690,24 @@ Q`);
       created.push("a" + annotIndex);
     }
     return created;
+  }
+  /**
+   * Creates a copy of a form field at `rect`. It gets a name of its own ("Email" → "Email 2", "Text1" → "Text2"),
+   * except a radio button, which joins its group (when the document has it) with a value of its own.
+   */
+  pasteField(index: number, item: Extract<ClipObj, { t: "field" }>, rect: Rect): number {
+    const all: (FieldInfo & { page: number })[] = [];
+    for (let page = 0; page < this.pageCount; page++) all.push(...this.fields(page).map((f) => ({ ...f, page })));
+    const next = (taken: Set<string>, value: string) => {
+      if (!taken.has(value)) return value;
+      const m = /^(.*?)(\d+)$/.exec(value), base = m ? m[1] : value + " ";
+      for (let n = m ? +m[2] + 1 : 2; ; n++) if (!taken.has(base + n)) return base + n;
+    };
+    if (item.kind === "radio") {
+      const values = new Set(all.filter((f) => f.type === FIELD.RADIO && f.name === item.name).map((f) => this.radioValue(f.page, f)));
+      return this.createField(index, "radio", rect, item.name, { onValue: next(values, item.onValue || "Choice"), size: item.size });
+    }
+    return this.createField(index, item.kind, rect, next(new Set(all.map((f) => f.name)), item.name), { options: item.options, size: item.size });
   }
   /** Set /Rect to `to` and wrap the existing appearance in a matrix that maps `from` onto `to`. */
   reframeAP(annot: number, from: Rect, to: Rect): void {
