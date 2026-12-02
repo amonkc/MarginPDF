@@ -11,6 +11,7 @@ import { Growable } from "./engine/growable";
 import { ENGINE_FULL, ANNOT, Pdfium, ANNOT_NAMES, PdfError, isEngineAbort } from "./engine/pdfium";
 import { loadFont, parseStyleCode, styleCode, initShaper, FONTS, FONT_GROUPS, fontByKey, onBigFontLoading, splitByCoverage, replaceObjectText } from "./engine/text";
 import { writeRichText, ftParas, layoutRich } from "./engine/richtext";
+import type { TextFlag } from "./ui/textbox";
 import { Arrange } from "./ui/arrange";
 import { Bookmarks } from "./ui/bookmarks";
 import { compressDialog } from "./ui/compress";
@@ -146,6 +147,18 @@ async function main(): Promise<void> {
   interact.links = new Links(app, viewer);
   interact.forms = new Forms(app, viewer);
   textBoxes.onChange = () => renderRibbon();
+  /** While a text box is edited, the ribbon's bold / italic / ... buttons follow the caret. */
+  function showTextBoxFlags(): void {
+    const open = textBoxes.open;
+    if (!open) return;
+    const state = open.flags();
+    for (const button of ribbon.querySelectorAll<HTMLElement>("[data-flag]")) {
+      const on = state[button.dataset.flag as TextFlag];
+      button.classList.toggle("on", on);
+      button.setAttribute("aria-pressed", String(on));
+    }
+  }
+  document.addEventListener("selectionchange", showTextBoxFlags);
   arrange.onFreeText = (page, index, fn, label) => {
     textBoxes.update(page, index, fn, label);
   };
@@ -602,10 +615,26 @@ async function main(): Promise<void> {
     items.push(colorSwatches);
     return items;
   }
-  /** Ribbon controls for a text box: font, size, alignment, text colour, fill and border; `change` gets the edited fields. */
+  /** The text box style fields a ribbon change sets. */
+  function freeTextPatch(change: Partial<FreeTextRibbonStyle>): Partial<FreeTextStyle> {
+    return {
+      ...(change.ftSize ? { size: change.ftSize } : {}),
+      ...(change.ftColor ? { color: change.ftColor } : {}),
+      ...("ftFill" in change ? { fill: change.ftFill } : {}),
+      ...("ftBorder" in change ? { border: change.ftBorder } : {}),
+      ...(change.textFont ? { fontKey: change.textFont } : {}),
+      ...(change.ftAlign ? { align: change.ftAlign } : {}),
+    };
+  }
+  /**
+   * Ribbon controls for a text box: font, size, bold / italic / underline / strike-through (`flags`: of the
+   * selected words while editing, of the whole box when it is selected), alignment, text colour, fill and
+   * border; `change` gets the edited fields.
+   */
   function freeTextStyleItems(
     style: FreeTextRibbonStyle,
     change: (patch: Partial<FreeTextRibbonStyle>) => unknown,
+    flags?: { state: Record<TextFlag, boolean>; toggle: (flag: TextFlag) => unknown },
   ): Node[] {
     const fontSelect = h("select", { class: "rselect", "aria-label": "Font" });
     for (const group of FONT_GROUPS)
@@ -665,9 +694,34 @@ async function main(): Promise<void> {
         },
         icon(iconName),
       );
+    const flagButton = (flag: TextFlag, label: string, text: string, shortcut: string) =>
+      h("button", {
+        class: `fmt ${flag}` + (flags?.state[flag] ? " on" : ""),
+        type: "button",
+        "data-flag": flag,
+        "aria-pressed": String(!!flags?.state[flag]),
+        "aria-label": label,
+        title: `${label} (${shortcut})`,
+        text,
+        // (the text box editor keeps the focus and its selection)
+        onmousedown: (event: MouseEvent) => event.preventDefault(),
+        onclick: () => flags?.toggle(flag),
+      });
     return [
       fontSelect,
       h("span", { class: "withunit" }, sizeInput, h("span", { class: "unit", text: "pt" })),
+      ...(flags
+        ? [
+            h(
+              "div",
+              { class: "fmt-group", role: "group", "aria-label": "Text style" },
+              flagButton("b", "Bold", "B", "Ctrl+B"),
+              flagButton("i", "Italic", "I", "Ctrl+I"),
+              flagButton("u", "Underline", "U", "Ctrl+U"),
+              flagButton("s", "Strikethrough", "S", "no shortcut"),
+            ),
+          ]
+        : []),
       h(
         "span",
         { class: "fmt-group", role: "group", "aria-label": "Alignment" },
@@ -768,7 +822,24 @@ async function main(): Promise<void> {
     const settings = app.settings;
     const info = TOOL_INFO[tool];
     const items: Node[] = [h("span", { class: "rtool", text: info.label })];
-    if (tool === "select" && interact.texts.sel) {
+    if (textBoxes.open) {
+      // A text box being edited (with any tool): its style, and bold etc. for the selected words.
+      const open = textBoxes.open, st = open.style();
+      items.push(
+        ...freeTextStyleItems(
+          { ftSize: st.size, ftColor: st.color, ftFill: st.fill, ftBorder: st.border, textFont: st.fontKey, ftAlign: st.align || "left" },
+          (change) => open.restyle(freeTextPatch(change)).then(renderRibbon),
+          {
+            state: open.flags(),
+            toggle: (flag) => {
+              open.format(flag);
+              showTextBoxFlags();
+            },
+          },
+        ),
+        h("span", { class: "hint", text: "Select words for bold, italic or underline (Ctrl+B, I, U) · Ctrl+Enter or click outside to finish · Esc to cancel" }),
+      );
+    } else if (tool === "select" && interact.texts.sel) {
       // Text selected on the page: copy it or mark it up.
       const texts = interact.texts, chars = texts.sel!.text.replace(/\s+/g, "").length;
       items.push(
@@ -812,20 +883,17 @@ async function main(): Promise<void> {
                         ...(c && !change.ftColor ? { c } : {}),
                       })),
                     ),
-                    style: {
-                      ...data.style,
-                      ...(change.ftSize ? { size: change.ftSize } : {}),
-                      ...(change.ftColor ? { color: change.ftColor } : {}),
-                      ...("ftFill" in change ? { fill: change.ftFill } : {}),
-                      ...("ftBorder" in change ? { border: change.ftBorder } : {}),
-                      ...(change.textFont ? { fontKey: change.textFont } : {}),
-                      ...(change.ftAlign ? { align: change.ftAlign } : {}),
-                      bold: false,
-                      italic: false,
-                    },
+                    style: { ...data.style, ...freeTextPatch(change), bold: false, italic: false },
                   }),
                   "Restyle text box",
                 ),
+                {
+                  state: (() => {
+                    const runs = ftParas(freeText).flat().filter((run) => run.t);
+                    return { b: runs.every((run) => run.b), i: runs.every((run) => run.i), u: runs.every((run) => run.u), s: runs.every((run) => run.s) };
+                  })(),
+                  toggle: (flag) => textBoxes.toggleFlag(sel.page, sel.index, flag),
+                },
               ),
             );
           } else if (annot.subtype === ANNOT.SQUARE || annot.subtype === ANNOT.CIRCLE) {
@@ -1338,9 +1406,7 @@ async function main(): Promise<void> {
         }),
         h("span", {
           class: "hint",
-          text: textBoxes.open
-            ? "Ctrl+B, I, U style the selected words · Ctrl+Enter or click outside to finish · Esc to cancel"
-            : settings.ftCallout
+          text: settings.ftCallout
               ? "Press on the target, drag to place the box, type."
               : info.hint,
         }),

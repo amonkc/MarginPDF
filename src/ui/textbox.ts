@@ -1,5 +1,5 @@
 import { loadFont, fontCss, outlineFontFor, outlineFont, DEFAULT_FT_BORDER_WIDTH } from '../engine/text';
-import { renderFreeText, freeTextHeight, ftRich, normalizeRuns, richToHtml, htmlToRich, colorHex, TEXTBOX_PADDING } from '../engine/richtext';
+import { renderFreeText, freeTextHeight, ftRich, ftParas, normalizeRuns, richToHtml, htmlToRich, colorHex, TEXTBOX_PADDING } from '../engine/richtext';
 import type { Run } from '../engine/richtext';
 import { toast, svg, h } from './dom';
 import type { FreeTextData, FreeTextStyle, Pt, RGBA, Rect } from '../engine/types';
@@ -12,8 +12,23 @@ import type { PageView, Viewer } from './viewer';
  */
 type DragFn = (ev: PointerEvent, pv: PageView, onMove: (p: Pt) => void, onUp: (p: Pt) => void) => void;
 
-/** The text box editor currently open on a page. `done(true)` saves, `done(false)` discards. */
-type OpenEditor = { pv: PageView; el: HTMLElement; done: (commit: boolean) => Promise<void> };
+/** Bold, italic, underline, strike-through: the run flags the ribbon and Ctrl+B / I / U toggle. */
+type TextFlag = "b" | "i" | "u" | "s";
+const FLAG_COMMANDS: Record<TextFlag, string> = { b: "bold", i: "italic", u: "underline", s: "strikeThrough" };
+/**
+ * The text box editor currently open on a page. `done(true)` saves, `done(false)` discards. The ribbon restyles
+ * the whole box (`restyle`; a font, size or colour set on single words gives way) or toggles a flag on the
+ * selected words (`format`); `flags` is the state at the caret.
+ */
+type OpenEditor = {
+  pv: PageView;
+  el: HTMLElement;
+  done: (commit: boolean) => Promise<void>;
+  style: () => FreeTextStyle;
+  restyle: (patch: Partial<FreeTextStyle>) => Promise<void>;
+  format: (flag: TextFlag) => void;
+  flags: () => Record<TextFlag, boolean>;
+};
 
 const rgbString = (c: RGBA | number[]) => `rgb(${c[0]},${c[1]},${c[2]})`;
 /** Width (pt) of a text box made by a click instead of a drag. */
@@ -118,11 +133,12 @@ class TextBoxes {
       e.stopPropagation();
       document.execCommand("insertText", false, e.clipboardData?.getData("text/plain") || "");
     });
-    let closed = false;
+    let closed = false, restyled = false;
     const close = async (commit: boolean): Promise<void> => {
       if (closed) return;
       closed = true;
       this.open = null;
+      ribbon?.removeEventListener("focusout", onRibbonLeave);
       const read = readEditor();
       editor.remove();
       this.onChange();
@@ -131,7 +147,7 @@ class TextBoxes {
       const lastRun = read[read.length - 1]?.[read[read.length - 1].length - 1];
       if (lastRun) lastRun.t = lastRun.t.replace(/\s+$/, "");
       const paras = read.map((para: Run[]) => normalizeRuns(para)), text = paras.map((para) => para.map((run) => run.t).join("")).join("\n");
-      if (!commit || JSON.stringify(paras) === before && annot != null) {
+      if (!commit || JSON.stringify(paras) === before && !restyled && annot != null) {
         this.app.emit({ pages: [pv.index] });
         return;
       }
@@ -166,11 +182,44 @@ class TextBoxes {
         close(true);
       }
     });
-    // Blur saves, unless focus comes straight back.
-    editor.addEventListener("blur", () => setTimeout(() => {
-      if (!closed && document.activeElement !== editor) close(true);
-    }, 120));
-    this.open = { pv: pv, el: editor, done: close };
+    // Blur saves, unless focus comes straight back or went to the ribbon (a font list, a size box); from
+    // there, leaving for anywhere but the editor saves.
+    const ribbon = document.getElementById("ribbon"), stillHere = () => document.activeElement === editor || !!ribbon?.contains(document.activeElement);
+    const onRibbonLeave = () => setTimeout(() => {
+      if (!closed && !stillHere()) close(true);
+    }, 120);
+    ribbon?.addEventListener("focusout", onRibbonLeave);
+    editor.addEventListener("blur", onRibbonLeave);
+    const restyle = async (patch: Partial<FreeTextStyle>) => {
+      Object.assign(st, patch);
+      restyled = true;
+      // a box-wide font, size or colour replaces the one set on single words
+      const clear = (selector: string, attr: string | null, css: string, data?: string) => editor.querySelectorAll<HTMLElement>(selector).forEach((el) => {
+        if (attr) el.removeAttribute(attr);
+        el.style.removeProperty(css);
+        if (data) delete el.dataset[data];
+      });
+      if (patch.fontKey) {
+        clear("[data-f]", null, "font-family", "f");
+        await loadFont(await outlineFontFor(st.fontKey, editor.textContent || "ก")).catch(() => {
+        });
+      }
+      if (patch.size) clear("[data-z]", null, "font-size", "z");
+      if (patch.color) clear("font[color], [style*=color]", "color", "color");
+      const bw = st.border ? st.borderWidth ?? DEFAULT_FT_BORDER_WIDTH : 0;
+      Object.assign(editor.style, { fontFamily: fontCss(await outlineFontFor(st.fontKey, editor.textContent || "ก")), fontSize: st.size * zoom + "px", textAlign: st.align || "left", color: rgbString(st.color), background: st.fill ? rgbString(st.fill) : "rgba(255,255,255,.85)", borderColor: st.border ? rgbString(st.border) : "transparent", borderWidth: Math.max(1, bw * zoom) + "px", padding: (TEXTBOX_PADDING + bw) * zoom + "px" });
+      editor.focus({ preventScroll: true });
+    };
+    const format = (flag: TextFlag) => {
+      editor.focus({ preventScroll: true });
+      try {
+        document.execCommand("styleWithCSS", false, "false");
+      } catch {
+      }
+      document.execCommand(FLAG_COMMANDS[flag]);
+    };
+    const flags = () => Object.fromEntries((Object.keys(FLAG_COMMANDS) as TextFlag[]).map((flag) => [flag, document.queryCommandState(FLAG_COMMANDS[flag])])) as Record<TextFlag, boolean>;
+    this.open = { pv: pv, el: editor, done: close, style: () => ({ ...st }), restyle, format, flags };
     this.onChange();
     const focusEnd = () => {
       if (editor.isConnected && !closed) {
@@ -184,6 +233,13 @@ class TextBoxes {
     };
     focusEnd();
     requestAnimationFrame(focusEnd);
+  }
+  /** Bold, italic, underline or strike-through on all of text box `annot`: on unless every word already has it. */
+  async toggleFlag(page: number, annot: number, flag: TextFlag): Promise<void> {
+    await this.update(page, annot, (data) => {
+      const paras = ftParas(data), on = !paras.flat().filter((run) => run.t).every((run) => run[flag]);
+      return { ...data, paras: paras.map((para) => para.map((run) => ({ ...run, [flag]: on || undefined }))), style: { ...data.style, bold: false, italic: false } };
+    }, "Format text box");
   }
   /**
    * Rewrites text box `annot` on `page` with `change` applied to its data, growing the box if the text no
@@ -199,3 +255,4 @@ class TextBoxes {
 }
 
 export { TextBoxes };
+export type { TextFlag };

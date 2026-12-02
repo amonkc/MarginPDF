@@ -10,6 +10,15 @@ export interface ChangelogEntry {
 /** Release history shown by the version button, newest first. */
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.55.0",
+    date: "2026-12-02",
+    notes: [
+      "Text boxes: bold, italic, underline and strikethrough buttons in the ribbon. While you type they apply to the selected words and follow the cursor; on a selected box they apply to all of it.",
+      "While a text box is being edited, the ribbon’s font, size, alignment and colours change that box, and it stays open.",
+      "Text boxes saved by Margin store their background colour where Acrobat and other apps look for it, so they keep their look when edited there.",
+    ],
+  },
+  {
     version: "2.54.0",
     date: "2026-12-02",
     notes: [
@@ -737,6 +746,6 @@ const CHANGELOG: ChangelogEntry[] = [
   },
 ];
 /** Current app version (matches the newest CHANGELOG entry). */
-const VERSION = "2.54.0";
+const VERSION = "2.55.0";
 
 export { CHANGELOG, VERSION };

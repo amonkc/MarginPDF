@@ -962,6 +962,20 @@ log('more button toggles its menu', toggles);
   await pg.keyboard.type('plain '); await pg.keyboard.press('Control+b'); await pg.keyboard.type('bold'); await pg.keyboard.press('Control+b'); await pg.keyboard.type(' words');
   await E(async () => { await window.__margin.ix.textbox.open.done(true); }); await pg.waitForTimeout(800);
   log('text box with bold words', await E(() => { const { app } = window.__margin; const a = app.doc.annots(2).filter((a) => a.subtype === 3).pop(); return JSON.stringify(app.doc.readFreeText(2, a.index).paras); }));
+  // the ribbon while a text box is edited: Bold on the selected word, a new size for the whole box; the editor stays open
+  await E(async () => { const { app, ix, viewer } = window.__margin; await ix.textbox.edit(viewer.views[2], app.doc.annots(2).filter((a) => a.subtype === 3).pop().index); }); await pg.waitForTimeout(400);
+  for (let i = 0; i < 5; i++) await pg.keyboard.press('Shift+ArrowLeft');
+  await pg.locator('#ribbon [data-flag="u"]').click(); await pg.waitForTimeout(200);
+  const pressed = await E(() => document.querySelector('#ribbon [data-flag="u"]').getAttribute('aria-pressed'));
+  await pg.locator('#ribbon input[aria-label="Font size in points"]').fill('15'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(400);
+  await pg.locator('#ribbon [aria-label="Text color"] button').nth(2).click(); await pg.waitForTimeout(300);
+  const stillOpen = await E(() => !!window.__margin.ix.textbox.open);
+  await E(async () => { await window.__margin.ix.textbox.open.done(true); }); await pg.waitForTimeout(800);
+  log('text box formatted from the ribbon while editing', await E(([pressed, stillOpen]) => { const { app } = window.__margin; const a = app.doc.annots(2).filter((a) => a.subtype === 3).pop(), f = app.doc.readFreeText(2, a.index); return [pressed, stillOpen, f.style.size, f.style.color.join(' '), JSON.stringify(f.paras)].join(); }, [pressed, stillOpen]));
+  // the ribbon on a selected (not edited) box: Italic on all of it; its background is stored as /C for other apps
+  await E(() => { const { app, arrange, viewer } = window.__margin; app.setTool('select'); arrange.selectKey(viewer.views[2], 'a' + app.doc.annots(2).filter((a) => a.subtype === 3).pop().index); }); await pg.waitForTimeout(300);
+  await pg.locator('#ribbon [data-flag="i"]').click(); await pg.waitForTimeout(800);
+  log('text box made italic when selected', await E(() => { const { app } = window.__margin; const a = app.doc.annots(2).filter((a) => a.subtype === 3).pop(); const d = app.doc, P = d.P, lib = d.lib; const c = d.withPage(2, (page) => { const h = P.FPDFPage_GetAnnot(page, a.index); const buf = lib.alloc(16); const r = P.EPDFAnnot_GetColor(h, 0, buf, buf + 4, buf + 8) ? lib.readU32(buf, 3).join(' ') : 'none'; lib.free(buf); P.FPDFPage_CloseAnnot(h); return r; }); return [JSON.stringify(d.readFreeText(2, a.index).paras), 'C ' + c, 'listed ' + a.color.slice(0, 3).join(' ')].join(); }));
   log('wrapped lines (no line ends in an opening bracket)', await E(async () => { const { layoutRich } = window.__margin; const lines = await layoutRich({ v: 1, paras: [[{ t: 'The meeting moved to Friday (end of day) as agreed.' }]], font: 'roboto', size: 12, color: '000000', align: 'left', lh: 1.3, bm: [1, 0, 0, 1, 0, 0], width: 140 }); return lines.map((l) => l.segs.map((s) => s.text).join('')).join(' | '); }));
   await c.close();
 }

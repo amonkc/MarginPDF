@@ -1243,6 +1243,8 @@ class Doc {
           if (subtype === ANNOT.FREETEXT) {
             const ft = this.freeTextOf(annot);
             info.ft = { box: ft.box, tip: ft.tip };
+            // its colour in lists (the comments panel): the border, else the text (/C is its background)
+            info.color = ft.style.border || ft.style.color;
           }
           out.push(info);
         } finally {
@@ -1470,10 +1472,11 @@ class Doc {
         }
         const color = data.style.color;
         P.EPDFAnnot_SetDefaultAppearance(annot, 4, data.style.size, color[0], color[1], color[2]);
-        if (data.style.border) P.EPDFAnnot_SetColor(annot, 0, data.style.border[0], data.style.border[1], data.style.border[2]);
+        // /C is a text box's background, as Acrobat and PDFium read it (the border takes the text colour there;
+        // Margin's own border colour is in /MarginFT and the appearance)
+        if (data.style.fill) P.EPDFAnnot_SetColor(annot, 0, data.style.fill[0], data.style.fill[1], data.style.fill[2]);
         else P.EPDFAnnot_ClearColor(annot, 0);
-        if (data.style.fill) P.EPDFAnnot_SetColor(annot, 1, data.style.fill[0], data.style.fill[1], data.style.fill[2]);
-        else P.EPDFAnnot_ClearColor(annot, 1);
+        P.EPDFAnnot_ClearColor(annot, 1);
         // Same width renderFreeText draws (`ap`), so viewers that redraw from /Border agree with it.
         P.FPDFAnnot_SetBorder(annot, 0, 0, data.style.border ? data.style.borderWidth ?? DEFAULT_FT_BORDER_WIDTH : 0);
         setAnnotRect(lib, annot, rect);
