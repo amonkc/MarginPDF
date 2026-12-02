@@ -10,6 +10,11 @@ export interface ChangelogEntry {
 /** Release history shown by the version button, newest first. */
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.53.1",
+    date: "2026-12-02",
+    notes: ["Text tool: all editable text now has the same faint outline. Before, only text added in Margin had one, so text from the original PDF looked as if it couldn’t be edited."],
+  },
+  {
     version: "2.53.0",
     date: "2026-12-01",
     notes: ["Behind the scenes: Margin is now built with Vite 8 and TypeScript 7. Nothing changes in how it works, and the app’s script is slightly smaller."],
@@ -714,6 +719,6 @@ const CHANGELOG: ChangelogEntry[] = [
   },
 ];
 /** Current app version (matches the newest CHANGELOG entry). */
-const VERSION = "2.53.0";
+const VERSION = "2.53.1";
 
 export { CHANGELOG, VERSION };

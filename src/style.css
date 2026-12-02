@@ -1155,17 +1155,17 @@ button {
   right: 0;
   height: 1px;
 }
+/* Text tool: every piece of editable text gets the same faint outline (also what a finger can tap), whether
+   Margin wrote it (a block, edited as one paragraph) or it came with the PDF (edited line by line) */
 .tbox {
   position: absolute;
   border-radius: 3px;
   cursor: text;
+  box-shadow: 0 0 0 1px #5aa2ff59 inset;
 }
 .tbox:hover {
   box-shadow: 0 0 0 1.5px var(--sel);
   background: var(--sel-soft);
-}
-.tbox.block {
-  box-shadow: 0 0 0 1px #5aa2ff59 inset;
 }
 .fld {
   position: absolute;
