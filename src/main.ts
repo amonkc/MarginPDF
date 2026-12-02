@@ -10,7 +10,7 @@ import { loadAsset } from "./engine/assets";
 import { Growable } from "./engine/growable";
 import { ENGINE_FULL, ANNOT, Pdfium, ANNOT_NAMES, PdfError, isEngineAbort } from "./engine/pdfium";
 import { loadFont, parseStyleCode, styleCode, initShaper, FONTS, FONT_GROUPS, fontByKey, onBigFontLoading, splitByCoverage, replaceObjectText } from "./engine/text";
-import { writeRichText } from "./engine/richtext";
+import { writeRichText, ftParas, layoutRich } from "./engine/richtext";
 import { Arrange } from "./ui/arrange";
 import { Bookmarks } from "./ui/bookmarks";
 import { compressDialog } from "./ui/compress";
@@ -98,6 +98,7 @@ type FreeTextRibbonStyle = {
   ftFill: RGBA | null;
   ftBorder: RGBA | null;
   textFont: string;
+  ftAlign: "left" | "center" | "right";
 };
 
 /** Boots the PDF engine and HarfBuzz, builds the whole UI and wires every control, then opens the welcome PDF. */
@@ -154,7 +155,7 @@ async function main(): Promise<void> {
   const thumbs = new Thumbs($("#thumbs"), app);
   const commentsPanel = new CommentsPanel($("#comments"), app);
   // debugging/test hook: the main objects, reachable from the console and the e2e tests
-  (window as unknown as { __margin: unknown }).__margin = { app, viewer, ix: interact, arrange, Growable: Growable, splitByCoverage, writeRichText, replaceObjectText };
+  (window as unknown as { __margin: unknown }).__margin = { app, viewer, ix: interact, arrange, Growable: Growable, splitByCoverage, writeRichText, replaceObjectText, layoutRich };
   const bookmarks = new Bookmarks(app, viewer);
   const pagesPane = h(
     "div",
@@ -601,7 +602,7 @@ async function main(): Promise<void> {
     items.push(colorSwatches);
     return items;
   }
-  /** Ribbon controls for a text box: font, size, text colour, fill and border; `change` gets the edited fields. */
+  /** Ribbon controls for a text box: font, size, alignment, text colour, fill and border; `change` gets the edited fields. */
   function freeTextStyleItems(
     style: FreeTextRibbonStyle,
     change: (patch: Partial<FreeTextRibbonStyle>) => unknown,
@@ -651,9 +652,29 @@ async function main(): Promise<void> {
           });
         }),
       );
+    const alignButton = (value: "left" | "center" | "right", label: string, iconName: string) =>
+      h(
+        "button",
+        {
+          class: "fmt" + (style.ftAlign === value ? " on" : ""),
+          type: "button",
+          "aria-pressed": String(style.ftAlign === value),
+          "aria-label": label,
+          title: label,
+          onclick: () => change({ ftAlign: value }),
+        },
+        icon(iconName),
+      );
     return [
       fontSelect,
       h("span", { class: "withunit" }, sizeInput, h("span", { class: "unit", text: "pt" })),
+      h(
+        "span",
+        { class: "fmt-group", role: "group", "aria-label": "Alignment" },
+        alignButton("left", "Align left", "alignl"),
+        alignButton("center", "Center", "alignc"),
+        alignButton("right", "Align right", "alignr"),
+      ),
       field(
         "Text",
         swatches(PALETTES.pen, style.ftColor, (color) => change({ ftColor: color as RGBA }), "Text color"),
@@ -773,6 +794,7 @@ async function main(): Promise<void> {
               ftFill: freeText.style.fill,
               ftBorder: freeText.style.border,
               textFont: freeText.style.fontKey,
+              ftAlign: freeText.style.align || "left",
             };
             items.push(
               ...freeTextStyleItems(ftStyle, (change) =>
@@ -781,6 +803,15 @@ async function main(): Promise<void> {
                   sel.index,
                   (data) => ({
                     ...data,
+                    // a box-wide font, size or colour replaces the one set on single words
+                    paras: ftParas(data).map((para) =>
+                      para.map(({ f, z, c, ...run }) => ({
+                        ...run,
+                        ...(f && !change.textFont ? { f } : {}),
+                        ...(z && !change.ftSize ? { z } : {}),
+                        ...(c && !change.ftColor ? { c } : {}),
+                      })),
+                    ),
                     style: {
                       ...data.style,
                       ...(change.ftSize ? { size: change.ftSize } : {}),
@@ -788,6 +819,9 @@ async function main(): Promise<void> {
                       ...("ftFill" in change ? { fill: change.ftFill } : {}),
                       ...("ftBorder" in change ? { border: change.ftBorder } : {}),
                       ...(change.textFont ? { fontKey: change.textFont } : {}),
+                      ...(change.ftAlign ? { align: change.ftAlign } : {}),
+                      bold: false,
+                      italic: false,
                     },
                   }),
                   "Restyle text box",
@@ -1305,7 +1339,7 @@ async function main(): Promise<void> {
         h("span", {
           class: "hint",
           text: textBoxes.open
-            ? "Ctrl+Enter or click outside to finish · Esc to cancel"
+            ? "Ctrl+B, I, U style the selected words · Ctrl+Enter or click outside to finish · Esc to cancel"
             : settings.ftCallout
               ? "Press on the target, drag to place the box, type."
               : info.hint,

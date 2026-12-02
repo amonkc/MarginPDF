@@ -44,7 +44,7 @@ export type Settings = {
   /** rectangles and ellipses: outline (null = none), width, fill (null = none), opacity 0–1 */
   shapeColor: RGBA | null; shapeWidth: number; shapeFill: RGBA | null; shapeOpacity: number;
   lineColor: RGBA; lineWidth: number; lineEnds: string;
-  ftSize: number; ftColor: RGBA; ftFill: RGBA | null; ftBorder: RGBA | null; ftCallout: boolean;
+  ftSize: number; ftColor: RGBA; ftFill: RGBA | null; ftBorder: RGBA | null; ftCallout: boolean; ftAlign: "left" | "center" | "right";
   stamp: string; stampCustom: string; stampColor: RGBA; stampDated: boolean;
   redactMode: string; formKind: string; formLastGroup: string; redactFill: RGBA | null;
   noteColor: RGBA;
@@ -53,7 +53,7 @@ export type Settings = {
 };
 
 /** Default tool settings; saved settings are merged over these. */
-const DEFAULT_SETTINGS: Settings = { author: "Me", markupColor: [246, 214, 74, 255], lineMarkupColor: [214, 69, 52, 255], inkColor: [214, 69, 52, 255], inkWidth: 2, shapeColor: [37, 99, 235, 255], shapeWidth: 1.5, shapeFill: null, shapeOpacity: 1, lineColor: [214, 69, 52, 255], lineWidth: 2, lineEnds: "arrow", ftSize: 12, ftColor: [24, 26, 33, 255], ftFill: [255, 255, 255, 255], ftBorder: [214, 69, 52, 255], ftCallout: false, stamp: "approved", stampCustom: "", stampColor: [37, 99, 235, 255], stampDated: true, redactMode: "text", formKind: "text", formLastGroup: "", redactFill: [0, 0, 0, 255], noteColor: [246, 214, 74, 255], textColor: [24, 26, 33, 255], textFont: "sarabun", textSize: 14, textStyle: "", textAlign: "left", textLh: 1.5, hf: DEFAULT_HEADER_FOOTER, wm: DEFAULT_WATERMARK };
+const DEFAULT_SETTINGS: Settings = { author: "Me", markupColor: [246, 214, 74, 255], lineMarkupColor: [214, 69, 52, 255], inkColor: [214, 69, 52, 255], inkWidth: 2, shapeColor: [37, 99, 235, 255], shapeWidth: 1.5, shapeFill: null, shapeOpacity: 1, lineColor: [214, 69, 52, 255], lineWidth: 2, lineEnds: "arrow", ftSize: 12, ftColor: [24, 26, 33, 255], ftFill: [255, 255, 255, 255], ftBorder: [214, 69, 52, 255], ftCallout: false, ftAlign: "left", stamp: "approved", stampCustom: "", stampColor: [37, 99, 235, 255], stampDated: true, redactMode: "text", formKind: "text", formLastGroup: "", redactFill: [0, 0, 0, 255], noteColor: [246, 214, 74, 255], textColor: [24, 26, 33, 255], textFont: "sarabun", textSize: 14, textStyle: "", textAlign: "left", textLh: 1.5, hf: DEFAULT_HEADER_FOOTER, wm: DEFAULT_WATERMARK };
 
 /** What an edit changed: the pages to re-render (or all), and whether pages were added, removed or reordered. */
 export type Change = { pages: number[] | 'all'; structure?: boolean };

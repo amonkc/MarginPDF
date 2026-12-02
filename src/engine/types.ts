@@ -55,10 +55,25 @@ export type FreeTextStyle = {
   /** bold / italic text (kept from text box comments made in other apps; Margin's ribbon doesn't set them) */
   bold?: boolean;
   italic?: boolean;
+  /** paragraph alignment (left when missing) */
+  align?: "left" | "center" | "right";
   [k: string]: unknown;
 };
+/** A styled run of a text box (the same as a rich-text run, engine/richtext: b i u s flags, colour, font, size). */
+export type FreeTextRun = { t: string; b?: boolean; i?: boolean; u?: boolean; s?: boolean; c?: string; f?: string; z?: number };
 /** A Margin text box / callout as stored in its /MarginFT entry plus its /Contents. */
-export type FreeTextData = { box: Rect; tip?: Pt; text: string; style: FreeTextStyle; [k: string]: unknown };
+export type FreeTextData = {
+  box: Rect;
+  tip?: Pt;
+  /** plain text (/Contents) */
+  text: string;
+  style: FreeTextStyle;
+  /** paragraphs of styled runs (Margin's own boxes; the plain `text` when missing) */
+  paras?: FreeTextRun[][];
+  /** rich text of a box made in another app (/RC, XHTML), until Margin rewrites it as `paras` */
+  rc?: string;
+  [k: string]: unknown;
+};
 
 /** Pixels or a JPEG file for an image object. */
 export type ImageSrc = { jpeg: Uint8Array } | { rgba: Uint8ClampedArray | Uint8Array; w: number; h: number };

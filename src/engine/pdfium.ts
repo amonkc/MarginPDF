@@ -1449,7 +1449,8 @@ class Doc {
    * (DA, colours, border, /RD, callout line and intent) for other viewers, `rect` as /Rect and `ap`
    * (drawn by the caller) as the normal appearance.
    */
-  writeFreeText(index: number, annotIndex: number, data: FreeTextData, rect: Rect, ap: string): void {
+  /** Stores text box `data` with appearance `ap`; `acrobat` is the same text and style the way Acrobat reads them. */
+  writeFreeText(index: number, annotIndex: number, data: FreeTextData, rect: Rect, ap: string, acrobat?: { rc: string; ds: string; q: number }): void {
     const P = this.P, lib = this.lib;
     this.withPage(index, (page) => {
       const annot = P.FPDFPage_GetAnnot(page, annotIndex);
@@ -1462,6 +1463,11 @@ class Doc {
         setStr("Contents", data.text);
         setStr("M", pdfDate());
         setStr("MarginFT", JSON.stringify(data));
+        if (acrobat) {
+          setStr("RC", acrobat.rc);
+          setStr("DS", acrobat.ds);
+          P.EPDFAnnot_SetNumberValue(annot, "Q", acrobat.q);
+        }
         const color = data.style.color;
         P.EPDFAnnot_SetDefaultAppearance(annot, 4, data.style.size, color[0], color[1], color[2]);
         if (data.style.border) P.EPDFAnnot_SetColor(annot, 0, data.style.border[0], data.style.border[1], data.style.border[2]);
@@ -1526,7 +1532,11 @@ class Doc {
       const color = ds.color || da.color || [0, 0, 0, 255], font = fontKeyOf(ds.family || da.font), style: FreeTextStyle = { fontKey: font.key, size: ds.size || da.size || 12, color, fill, border: width > 0 ? color : null, borderWidth: width > 0 ? width : DEFAULT_FT_BORDER_WIDTH };
       if (ds.bold || font.bold) style.bold = true;
       if (ds.italic || font.italic) style.italic = true;
-      return { box, ...(tip ? { tip } : {}), text: str("Contents"), style };
+      // alignment: /Q (0 left, 1 centre, 2 right), or the default style's text-align
+      const q = P.FPDFAnnot_HasKey(annot, "Q") && P.FPDFAnnot_GetNumberValue(annot, "Q", buf) ? lib.readFloats(buf, 1)[0] : -1, align = q === 1 ? "center" : q === 2 ? "right" : q === 0 ? "left" : ds.align;
+      if (align && align !== "left") style.align = align;
+      const rc = str("RC");
+      return { box, ...(tip ? { tip } : {}), text: str("Contents"), style, ...(rc.trim() ? { rc } : {}) };
     });
   }
   /** A FreeText annotation as Margin text box data (see freeTextOf); null if it isn't a FreeText. */
@@ -3022,8 +3032,8 @@ function parseDA(da: string): { font?: string; size?: number; color?: RGBA } {
 }
 
 /** Acrobat's default style string (/DS): "font: bold italic Helvetica,sans-serif 12.0pt; text-align:left; color:#E52237". */
-function parseDS(ds: string): { family?: string; size?: number; color?: RGBA; bold?: boolean; italic?: boolean } {
-  const out: { family?: string; size?: number; color?: RGBA; bold?: boolean; italic?: boolean } = {}, prop = (name: string) => new RegExp(`(?:^|;)\\s*${name}\\s*:\\s*([^;]+)`, "i").exec(ds)?.[1].trim();
+function parseDS(ds: string): { family?: string; size?: number; color?: RGBA; bold?: boolean; italic?: boolean; align?: "left" | "center" | "right" } {
+  const out: { family?: string; size?: number; color?: RGBA; bold?: boolean; italic?: boolean; align?: "left" | "center" | "right" } = {}, prop = (name: string) => new RegExp(`(?:^|;)\\s*${name}\\s*:\\s*([^;]+)`, "i").exec(ds)?.[1].trim();
   const font = prop("font"), family = prop("font-family"), size = prop("font-size"), weight = prop("font-weight"), fstyle = prop("font-style"), color = prop("color");
   if (font) {
     const pt = /([\d.]+)\s*pt\b/i.exec(font);
@@ -3036,6 +3046,8 @@ function parseDS(ds: string): { family?: string; size?: number; color?: RGBA; bo
   if (size && parseFloat(size) > 0) out.size = parseFloat(size);
   if (weight && /bold|[6-9]00/i.test(weight)) out.bold = true;
   if (fstyle && /italic|oblique/i.test(fstyle)) out.italic = true;
+  const align = prop("text-align")?.toLowerCase();
+  if (align === "center" || align === "right" || align === "left") out.align = align;
   const hex = color && /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(color);
   if (hex) {
     const x = hex[1].length === 3 ? hex[1].replace(/./g, "$&$&") : hex[1];

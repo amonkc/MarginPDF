@@ -1,6 +1,6 @@
 import { Blob as HbBlob, Buffer as HbBuffer, Face as HbFace, Font as HbFont, Variation as HbVariation, initHarfBuzz, shape as hbShape } from '../vendor/harfbuzz/index.mjs';
 import { loadAsset } from './assets';
-import { readTextMark, calloutAnchor, setFontKeyResolver } from './pdfium';
+import { readTextMark, setFontKeyResolver } from './pdfium';
 import type { Doc, Pdfium } from './pdfium';
 import type { FreeTextData, Matrix, Pt, RGBA, Rect } from './types';
 import { DEFAULT_FT_BORDER_WIDTH } from './types';
@@ -738,85 +738,6 @@ function outlineFont(fontKey: string, text: string): FontDef {
   if (hasThai(text) && def.group !== "Thai + Latin") def = fontByKey("sarabun");
   return def;
 }
-/** Thai-aware word and grapheme segmenters (null where Intl.Segmenter is unavailable). */
-const WORD_SEGMENTER = typeof Intl < "u" && Intl.Segmenter ? new Intl.Segmenter("th", { granularity: "word" }) : null;
-const GRAPHEME_SEGMENTER = typeof Intl < "u" && Intl.Segmenter ? new Intl.Segmenter("th", { granularity: "grapheme" }) : null;
-/** Split text with a segmenter, or after each whitespace character when there is none. */
-const segmentText = (text: string, segmenter: Intl.Segmenter | null): string[] => segmenter ? [...segmenter.segment(text)].map((s) => s.segment) : text.split(/(?<=\s)/);
-/**
- * Word-wrap text to `maxWidth` pt at `size` pt. Hard line breaks are kept; a word wider than the line is
- * broken between graphemes.
- */
-function wrapLines(font: LoadedFont, text: string, size: number, maxWidth: number): string[] {
-  const widthOf = (s: string) => shapeText(font, s).width * size, out: string[] = [];
-  for (const para of text.replace(/\r/g, "").split(`
-`)) {
-    let line = "";
-    for (const word of segmentText(para, WORD_SEGMENTER)) {
-      if (!line || widthOf(line + word) <= maxWidth) {
-        line += word;
-        if (widthOf(line) <= maxWidth || /^\s+$/.test(word)) continue;
-      } else {
-        out.push(line.trimEnd());
-        line = word.trimStart();
-        if (widthOf(line) <= maxWidth) continue;
-      }
-      // the line is too long on its own: break it between graphemes
-      const graphemes = segmentText(line, GRAPHEME_SEGMENTER);
-      line = "";
-      for (const g of graphemes) {
-        if (line && widthOf(line + g) > maxWidth) {
-          out.push(line);
-          line = g;
-        } else line += g;
-      }
-    }
-    out.push(line.trimEnd());
-  }
-  return out;
-}
-/** Inner padding of a text box (pt), inside the border. */
-const TEXTBOX_PADDING = 4;
-/** Height a text box needs to show all of its wrapped text. */
-async function freeTextHeight(data: FreeTextData): Promise<number> {
-  const font = await loadFace(resolveFace(await outlineFontFor(data.style.fontKey, data.text), data.style)), border = ftBorderWidth(data.style);
-  return wrapLines(font, data.text || " ", data.style.size, data.box.r - data.box.l - 2 * (TEXTBOX_PADDING + border)).length * data.style.size * 1.3 + 2 * (TEXTBOX_PADDING + border);
-}
-/**
- * Render a Margin text box / callout into its annotation appearance stream: optional callout line with an
- * arrowhead, fill, border, and the wrapped text as glyph outlines. Then stores it via doc.writeFreeText.
- */
-async function renderFreeText(doc: PdfDoc, pageIndex: number, annotIndex: number, data: FreeTextData): Promise<void> {
-  // (bold and italic: a text box comment made in another app may have them)
-  const face = resolveFace(await outlineFontFor(data.style.fontKey, data.text), data.style), font = await loadFace(face), { box, style } = data, border = ftBorderWidth(style), fmt = (v: number) => (Math.round(v * 1e3) / 1e3).toString(), rgbOps = (c: number[]) => c.slice(0, 3).map((v) => fmt(v / 255)).join(" "), width = box.r - box.l, height = box.t - box.b, ops = ["q"];
-  let bounds: Rect = { ...box };
-  const tip = data.tip;
-  if (tip && style.border) {
-    const anchor = calloutAnchor(box, tip);
-    if (Math.hypot(anchor.x - tip.x, anchor.y - tip.y) > 2) {
-      const lineWidth = Math.max(1, border), headLength = Math.max(7, lineWidth * 4.5), headAngle = 28 * Math.PI / 180, dx = tip.x - anchor.x, dy = tip.y - anchor.y, length = Math.hypot(dx, dy), ux = dx / length, uy = dy / length, headPoint = (side: number) => ({ x: tip.x - headLength * (ux * Math.cos(headAngle) - uy * Math.sin(headAngle) * side), y: tip.y - headLength * (uy * Math.cos(headAngle) + ux * Math.sin(headAngle) * side) }), head1 = headPoint(1), head2 = headPoint(-1);
-      ops.push(`${rgbOps(style.border)} RG ${fmt(lineWidth)} w 1 J 1 j ${fmt(anchor.x)} ${fmt(anchor.y)} m ${fmt(tip.x)} ${fmt(tip.y)} l S ${fmt(head1.x)} ${fmt(head1.y)} m ${fmt(tip.x)} ${fmt(tip.y)} l ${fmt(head2.x)} ${fmt(head2.y)} l S`);
-      const xs = [box.l, box.r, tip.x, head1.x, head2.x], ys = [box.b, box.t, tip.y, head1.y, head2.y];
-      bounds = { l: Math.min(...xs) - lineWidth, r: Math.max(...xs) + lineWidth, b: Math.min(...ys) - lineWidth, t: Math.max(...ys) + lineWidth };
-    }
-  }
-  if (style.fill) ops.push(`${rgbOps(style.fill)} rg ${fmt(box.l)} ${fmt(box.b)} ${fmt(width)} ${fmt(height)} re f`);
-  if (style.border && border > 0) ops.push(`${rgbOps(style.border)} RG ${fmt(border)} w 0 J 0 j ${fmt(box.l + border / 2)} ${fmt(box.b + border / 2)} ${fmt(width - border)} ${fmt(height - border)} re S`);
-  ops.push(`${fmt(box.l + border)} ${fmt(box.b + border)} ${fmt(width - 2 * border)} ${fmt(height - 2 * border)} re W n ${rgbOps(style.color)} rg`);
-  const size = style.size, scale = size / font.upem, lineStep = size * 1.3, slant = face.fakeItalic ? 0.2 : 0, paint = face.fakeBold ? "B" : "f";
-  if (face.fakeBold) ops.push(`${rgbOps(style.color)} RG ${fmt(size * 0.04)} w 1 j`);
-  let baseline = box.t - border - TEXTBOX_PADDING - font.ascent * size - (lineStep - size) / 2;
-  for (const line of wrapLines(font, data.text, size, width - 2 * (TEXTBOX_PADDING + border))) {
-    const { glyphs } = shapeText(font, line);
-    for (const glyph of glyphs) {
-      if (drawGlyph(font.hbFont!, glyph.gid, (x, y) => [box.l + border + TEXTBOX_PADDING + (glyph.x + x + (glyph.y + y) * slant) * scale, baseline + (glyph.y + y) * scale], { move: (x, y) => ops.push(`${fmt(x)} ${fmt(y)} m`), line: (x, y) => ops.push(`${fmt(x)} ${fmt(y)} l`), curve: (x1, y1, x2, y2, x3, y3) => ops.push(`${fmt(x1)} ${fmt(y1)} ${fmt(x2)} ${fmt(y2)} ${fmt(x3)} ${fmt(y3)} c`), close: () => ops.push("h") })) ops.push(paint);
-    }
-    baseline -= lineStep;
-  }
-  ops.push("Q");
-  doc.writeFreeText(pageIndex, annotIndex, data, bounds, ops.join(`
-`));
-}
 /**
  * Build a rubber-stamp appearance centred on `center`: a double rounded border around a bold label and an
  * optional smaller second line, all as outlines in Sarabun.
@@ -895,4 +816,4 @@ function createImageObject(doc: PdfDoc, rgba: ArrayLike<number>, w: number, h: n
   return image;
 }
 
-export { writeOcrText, FONT_GROUPS, splitByCoverage, coveringFontKey, outlineFontFor, onBigFontLoading, loadFont, isWinAnsi, measureText, stampAppearance, fontCss, removeObjects, parseStyleCode, styleCode, writeText, initShaper, loadFace, needsShaping, outlineFont, insertMarkedImage, removeById, renderFreeText, insertMarkedObject, drawFieldAppearance, resolveFace, measureWithFont, guessFontKey, FONTS, freeTextHeight, replaceObjectText, createImageObject, textPathObject, fontByKey };
+export { shapeText, drawGlyph, ftBorderWidth, writeOcrText, FONT_GROUPS, splitByCoverage, coveringFontKey, outlineFontFor, onBigFontLoading, loadFont, isWinAnsi, measureText, stampAppearance, fontCss, removeObjects, parseStyleCode, styleCode, writeText, initShaper, loadFace, needsShaping, outlineFont, insertMarkedImage, removeById, insertMarkedObject, drawFieldAppearance, resolveFace, measureWithFont, guessFontKey, FONTS, replaceObjectText, createImageObject, textPathObject, fontByKey };

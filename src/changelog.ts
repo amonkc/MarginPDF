@@ -10,6 +10,16 @@ export interface ChangelogEntry {
 /** Release history shown by the version button, newest first. */
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.54.0",
+    date: "2026-12-02",
+    notes: [
+      "Text boxes can mix formatting: select words while typing and press Ctrl+B, Ctrl+I or Ctrl+U for bold, italic or underline. Text box comments made in other apps keep their mixed formatting (bold words, colours, sizes, fonts) when you edit them.",
+      "Text boxes can be aligned left, centre or right, from the ribbon. A centred or right-aligned comment from another app stays that way when edited.",
+      "Wrapped text no longer leaves an opening bracket at the end of a line, or puts a closing bracket or comma at the start of the next one.",
+      "Text boxes saved by Margin carry their formatting and alignment the way Acrobat reads them, so they keep their look if they are edited there.",
+    ],
+  },
+  {
     version: "2.53.2",
     date: "2026-12-02",
     notes: [
@@ -727,6 +737,6 @@ const CHANGELOG: ChangelogEntry[] = [
   },
 ];
 /** Current app version (matches the newest CHANGELOG entry). */
-const VERSION = "2.53.2";
+const VERSION = "2.54.0";
 
 export { CHANGELOG, VERSION };

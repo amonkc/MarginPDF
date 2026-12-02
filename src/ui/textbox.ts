@@ -1,4 +1,6 @@
-import { loadFont, fontCss, outlineFontFor, renderFreeText, freeTextHeight, DEFAULT_FT_BORDER_WIDTH } from '../engine/text';
+import { loadFont, fontCss, outlineFontFor, outlineFont, DEFAULT_FT_BORDER_WIDTH } from '../engine/text';
+import { renderFreeText, freeTextHeight, ftRich, normalizeRuns, richToHtml, htmlToRich, colorHex, TEXTBOX_PADDING } from '../engine/richtext';
+import type { Run } from '../engine/richtext';
 import { toast, svg, h } from './dom';
 import type { FreeTextData, FreeTextStyle, Pt, RGBA, Rect } from '../engine/types';
 import type { App } from '../app';
@@ -11,13 +13,16 @@ import type { PageView, Viewer } from './viewer';
 type DragFn = (ev: PointerEvent, pv: PageView, onMove: (p: Pt) => void, onUp: (p: Pt) => void) => void;
 
 /** The text box editor currently open on a page. `done(true)` saves, `done(false)` discards. */
-type OpenEditor = { pv: PageView; el: HTMLTextAreaElement; done: (commit: boolean) => Promise<void> };
+type OpenEditor = { pv: PageView; el: HTMLElement; done: (commit: boolean) => Promise<void> };
 
 const rgbString = (c: RGBA | number[]) => `rgb(${c[0]},${c[1]},${c[2]})`;
 /** Width (pt) of a text box made by a click instead of a drag. */
 const DEFAULT_BOX_WIDTH = 200;
 
-/** Text box and callout tool: draws new boxes and edits their text in an in-place textarea. */
+/**
+ * Text box and callout tool: draws new boxes and edits their text in place, in a rich-text editor (Ctrl+B, I
+ * and U style the selected words; a text box comment made in another app keeps its mixed formatting).
+ */
 class TextBoxes {
   app: App;
   v: Viewer;
@@ -34,7 +39,7 @@ class TextBoxes {
   /** Style for new text boxes, from the current settings. */
   style(): FreeTextStyle {
     const settings = this.app.settings;
-    return { fontKey: settings.textFont, size: settings.ftSize, color: settings.ftColor, fill: settings.ftFill, border: settings.ftBorder, borderWidth: 1 };
+    return { fontKey: settings.textFont, size: settings.ftSize, color: settings.ftColor, fill: settings.ftFill, border: settings.ftBorder, borderWidth: 1, align: settings.ftAlign };
   }
   /**
    * Pointer down with the text box tool. A plain box spans the drag (or is a default-size box on a click);
@@ -94,42 +99,52 @@ class TextBoxes {
     if (this.open) this.open.done(true);
     const doc = this.app.doc, ft: FreeTextData | null = data || (annot != null ? doc.readFreeText(pv.index, annot) : null);
     if (!ft) return;
-    // Load the font first so the textarea shows the text in the face it will be drawn with.
-    const font = await outlineFontFor(ft.style.fontKey, ft.text || "ก");
-    await loadFont(font).catch(() => {
-    });
-    const box = pv.tf.box(ft.box), zoom: number = this.v.zoom, st = ft.style, borderW = st.border ? st.borderWidth ?? DEFAULT_FT_BORDER_WIDTH : 0, editor = h("textarea", { class: "ftedit", spellcheck: true, "aria-label": "Text box" }) as HTMLTextAreaElement;
-    editor.value = ft.text;
-    Object.assign(editor.style, { left: box.x + "px", top: box.y + "px", width: box.w + "px", minHeight: box.h + "px", padding: (4 + borderW) * zoom + "px", fontFamily: fontCss(font), fontWeight: st.bold ? "bold" : "normal", fontStyle: st.italic ? "italic" : "normal", fontSize: st.size * zoom + "px", lineHeight: "1.3", color: rgbString(st.color), background: st.fill ? rgbString(st.fill) : "rgba(255,255,255,.85)", borderColor: st.border ? rgbString(st.border) : "transparent", borderWidth: Math.max(1, borderW * zoom) + "px" });
-    const autoHeight = () => {
-      editor.style.height = "0px";
-      editor.style.height = Math.max(box.h, editor.scrollHeight) + "px";
-    };
+    // Its runs carry bold and italic (a box-wide style from another app is folded into them).
+    const rt = ftRich(ft), st = { ...ft.style, bold: false, italic: false };
+    // Load the fonts first so the editor shows the text in the faces it will be drawn with.
+    const font = await outlineFontFor(st.fontKey, ft.text || "ก"), runFonts = new Set(rt.paras.flat().filter((run) => run.f).map((run) => run.f!));
+    await Promise.all([font, ...[...runFonts].map((key) => outlineFont(key, ""))].map((def) => loadFont(def).catch(() => {
+    })));
+    const box = pv.tf.box(ft.box), zoom: number = this.v.zoom, borderW = st.border ? st.borderWidth ?? DEFAULT_FT_BORDER_WIDTH : 0, editor = h("div", { class: "ftedit", contenteditable: "true", spellcheck: true, role: "textbox", "aria-multiline": "true", "aria-label": "Text box" });
+    editor.innerHTML = richToHtml(rt, (pt) => pt * zoom, (key) => fontCss(outlineFont(key, "")));
+    // what the editor reads back before any typing: unchanged text and formatting leave the box as it was
+    const readEditor = () => htmlToRich(editor, colorHex(st.color), st.fontKey, st.size).paras, before = JSON.stringify(readEditor().map((para: Run[]) => normalizeRuns(para)));
+    Object.assign(editor.style, { left: box.x + "px", top: box.y + "px", width: box.w + "px", minHeight: box.h + "px", padding: (TEXTBOX_PADDING + borderW) * zoom + "px", fontFamily: fontCss(font), fontSize: st.size * zoom + "px", lineHeight: "1.3", textAlign: st.align || "left", color: rgbString(st.color), background: st.fill ? rgbString(st.fill) : "rgba(255,255,255,.85)", borderColor: st.border ? rgbString(st.border) : "transparent", borderWidth: Math.max(1, borderW * zoom) + "px" });
     pv.live.append(editor);
-    autoHeight();
-    editor.addEventListener("input", autoHeight);
     editor.addEventListener("pointerdown", (e) => e.stopPropagation());
+    // Pasted text comes in plain, in the style where it lands.
+    editor.addEventListener("paste", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      document.execCommand("insertText", false, e.clipboardData?.getData("text/plain") || "");
+    });
     let closed = false;
     const close = async (commit: boolean): Promise<void> => {
       if (closed) return;
       closed = true;
       this.open = null;
+      const read = readEditor();
       editor.remove();
       this.onChange();
-      const text = editor.value.replace(/\r/g, "").replace(/\s+$/, "");
-      if (!commit || text === ft.text && annot != null) {
+      // trailing empty paragraphs and spaces go
+      for (; read.length > 1 && !read[read.length - 1].some((run) => run.t.trim()); ) read.pop();
+      const lastRun = read[read.length - 1]?.[read[read.length - 1].length - 1];
+      if (lastRun) lastRun.t = lastRun.t.replace(/\s+$/, "");
+      const paras = read.map((para: Run[]) => normalizeRuns(para)), text = paras.map((para) => para.map((run) => run.t).join("")).join("\n");
+      if (!commit || JSON.stringify(paras) === before && annot != null) {
         this.app.emit({ pages: [pv.index] });
         return;
       }
       const page = pv.index;
       try {
-        if (!text) {
+        if (!text.trim()) {
           if (annot != null) await this.app.mutate("Delete text box", { pages: [page] }, () => doc.deleteAnnot(page, annot));
           else this.app.emit({ pages: [page] });
           return;
         }
         // New callouts take the height of their text; other boxes only ever grow.
-        const next = { ...ft, text: text }, textH = await freeTextHeight(next), height = annot == null && ft.tip ? textH : Math.max(textH, ft.box.t - ft.box.b);
+        const next: FreeTextData = { ...ft, text, paras, style: st }, textH = await freeTextHeight(next), height = annot == null && ft.tip ? textH : Math.max(textH, ft.box.t - ft.box.b);
+        delete next.rc;
         next.box = { ...ft.box, b: ft.box.t - height };
         let created = -1;
         await this.app.mutate(annot == null ? ft.tip ? "Callout" : "Text box" : "Edit text box", { pages: [page] }, async () => {
@@ -151,7 +166,7 @@ class TextBoxes {
         close(true);
       }
     });
-    // Blur saves, unless focus comes straight back (e.g. a click on the textarea's own scrollbar).
+    // Blur saves, unless focus comes straight back.
     editor.addEventListener("blur", () => setTimeout(() => {
       if (!closed && document.activeElement !== editor) close(true);
     }, 120));
@@ -160,7 +175,11 @@ class TextBoxes {
     const focusEnd = () => {
       if (editor.isConnected && !closed) {
         editor.focus({ preventScroll: true });
-        editor.setSelectionRange(editor.value.length, editor.value.length);
+        const range = document.createRange(), selection = document.getSelection();
+        range.selectNodeContents(editor);
+        range.collapse(false);
+        selection?.removeAllRanges();
+        selection?.addRange(range);
       }
     };
     focusEnd();

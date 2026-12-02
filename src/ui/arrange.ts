@@ -1,7 +1,8 @@
 import { moveSlop } from './gesture';
 import { unionRect, ANNOT, ANNOT_NAMES, isTextMarkup, Affine } from '../engine/pdfium';
 import { decodeRichText, writeRichText } from '../engine/richtext';
-import { removeObjects, removeById, renderFreeText } from '../engine/text';
+import { removeObjects, removeById } from '../engine/text';
+import { renderFreeText } from '../engine/richtext';
 import { distToSegment, dashedLine, mulAffine } from './crop';
 import { toast, h } from './dom';
 import { imageMatrix } from './images';

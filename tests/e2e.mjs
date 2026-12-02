@@ -640,7 +640,7 @@ log('more button toggles its menu', toggles);
   q = await at(0, { l: 300, r: 500, b: 700, t: 740 });
   await pg.keyboard.press('b'); await drag({ x: q.x - 100, y: q.y - 20 }, 200, 40); await pg.keyboard.type('First box'); await pg.mouse.click(5, 450); await pg.waitForTimeout(800);
   await pg.keyboard.press('b'); await pg.mouse.click(q.x - 60, q.y - 5); await pg.waitForTimeout(500);
-  out.push(await E(() => [window.__margin.app.doc.annots(0).filter((a) => a.subtype === 3).length, document.querySelector('textarea')?.value].join()));
+  out.push(await E(() => [window.__margin.app.doc.annots(0).filter((a) => a.subtype === 3).length, document.querySelector('.ftedit')?.textContent].join()));
   log('select tool', out);
   await c.close();
 }
@@ -943,17 +943,26 @@ log('more button toggles its menu', toggles);
       };
       make([300, 120, 540, 170], { Contents: 'Acrobat box', DA: '/Helv 12 Tf 0 g', DS: 'font: bold Arial,sans-serif 16.0pt; text-align:left; color:#1F4E9A' }, [216, 242, 255], 1, [2, 2, 2, 2]);
       make([120, 200, 330, 260], { Contents: 'Callout', DA: '/TiRo 14 Tf 0.8 0 0 rg' }, [255, 255, 153], 2, [0, 0, 0, 0], [130, 190, 180, 230, 200, 230]);
+      // mixed formatting (/RC) and centred (/Q 1)
+      make([320, 560, 560, 620], { Contents: 'Please check this\rFriday', DA: '/Helv 12 Tf 0 g', DS: 'font: Helvetica,sans-serif 12.0pt; text-align:center; color:#000000', RC: '<?xml version="1.0"?><body xmlns="http://www.w3.org/1999/xhtml" style="font-size:12.0pt;text-align:center">\n<p dir="ltr">Please <span style="font-weight:bold;color:#E52237">check this</span></p>\n<p dir="ltr"><span style="font-style:italic">Friday</span></p>\n</body>' }, [255, 255, 217], 1);
+      const last = P.FPDFPage_GetAnnot(page, P.FPDFPage_GetAnnotCount(page) - 1); P.EPDFAnnot_SetNumberValue(last, 'Q', 1); P.FPDFPage_CloseAnnot(last);
     }));
   });
-  const boxes = () => E(() => { const { app } = window.__margin; return app.doc.annots(2).filter((a) => a.subtype === 3).map((a) => { const f = app.doc.readFreeText(2, a.index); return [f.text, f.style.fontKey, f.style.size, f.style.color.join(' '), f.style.fill?.join(' '), f.style.border?.join(' '), f.style.borderWidth, !!f.style.bold, f.tip ? Math.round(f.tip.x) + ' ' + Math.round(f.tip.y) : '-', Math.round(f.box.l)].join(','); }); });
+  const boxes = () => E(() => { const { app } = window.__margin; return app.doc.annots(2).filter((a) => a.subtype === 3).map((a) => { const f = app.doc.readFreeText(2, a.index); return [f.text.replace(/\r|\n/g, '/'), f.style.fontKey, f.style.size, f.style.color.join(' '), f.style.fill?.join(' '), f.style.border?.join(' '), f.style.borderWidth, !!f.style.bold, f.style.align || 'left', f.tip ? Math.round(f.tip.x) + ' ' + Math.round(f.tip.y) : '-', Math.round(f.box.l), JSON.stringify(f.paras || null)].join(','); }); });
   log('foreign text boxes read', await boxes());
   log('foreign text boxes in the ribbon', await E(async () => { const { app, arrange, viewer } = window.__margin; const i = app.doc.annots(2).find((a) => a.subtype === 3).index; arrange.selectKey(viewer.views[2], 'a' + i); await new Promise((r) => setTimeout(r, 300)); return [arrange.allItems(viewer.views[2]).filter((it) => it.ft).map((it) => it.label).join('+'), ...['Font', 'Fill', 'Border'].map((l) => !!document.querySelector(`#ribbon [aria-label="${l}"]`))].join(); }));
-  for (const k of [0, 1]) {
+  for (const k of [0, 1, 2]) {
     await E(async (k) => { const { app, ix, viewer } = window.__margin; await ix.textbox.edit(viewer.views[2], app.doc.annots(2).filter((a) => a.subtype === 3)[k].index); }, k); await pg.waitForTimeout(400);
     await pg.keyboard.press('End'); await pg.keyboard.type(' edited');
     await E(async () => { await window.__margin.ix.textbox.open.done(true); }); await pg.waitForTimeout(800);
   }
   log('foreign text boxes after editing', await boxes());
+  // bold words in a new box (Ctrl+B), and an opening bracket never ends a wrapped line
+  await E(async () => { const { ix, viewer } = window.__margin; await ix.textbox.edit(viewer.views[2], null, { box: { l: 100, r: 240, t: 400, b: 370 }, text: '', style: ix.textbox.style() }); }); await pg.waitForTimeout(300);
+  await pg.keyboard.type('plain '); await pg.keyboard.press('Control+b'); await pg.keyboard.type('bold'); await pg.keyboard.press('Control+b'); await pg.keyboard.type(' words');
+  await E(async () => { await window.__margin.ix.textbox.open.done(true); }); await pg.waitForTimeout(800);
+  log('text box with bold words', await E(() => { const { app } = window.__margin; const a = app.doc.annots(2).filter((a) => a.subtype === 3).pop(); return JSON.stringify(app.doc.readFreeText(2, a.index).paras); }));
+  log('wrapped lines (no line ends in an opening bracket)', await E(async () => { const { layoutRich } = window.__margin; const lines = await layoutRich({ v: 1, paras: [[{ t: 'The meeting moved to Friday (end of day) as agreed.' }]], font: 'roboto', size: 12, color: '000000', align: 'left', lh: 1.3, bm: [1, 0, 0, 1, 0, 0], width: 140 }); return lines.map((l) => l.segs.map((s) => s.text).join('')).join(' | '); }));
   await c.close();
 }
 
