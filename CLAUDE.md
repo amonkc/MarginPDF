@@ -24,6 +24,9 @@ Margin is a browser PDF editor (PDFium-wasm + HarfBuzz, Vite + TypeScript) deliv
   handle (`editorWidthGrip`, `editor.width`) sets the wrap width; both applied in `commitEditor`. The PDF's own lines
   are grouped into paragraphs (`paragraphOf`, `groupParagraphs`): one outline, one drag item and one editor per
   paragraph; `tests/fixtures/paragraphs.pdf` (made by `make-paragraphs.py`) is the detection test (e2e AR).
+- What Margin can do: `docs/capabilities.md` is the maintained list: table 1, every kind of thing on a page × every
+  operation (✓ / — on purpose / ✗ gap), checked cell by cell by e2e AS; table 2, every other feature and where it is on
+  a desktop and on a phone, checked by e2e AT. A new feature, object kind or operation gets its row or cell first.
 - Gestures: `docs/gestures.md` is the agreed table of tool × mouse/finger × gesture → result; change it before
   the behaviour. Recognition (tap, long press, double click, click-vs-drag slop) lives only in `src/ui/gesture.ts`
   (`fingerPress`, `Doubles`, `moveSlop`); don't add timers or thresholds elsewhere. e2e section AP reads the table

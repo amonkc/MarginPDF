@@ -1001,6 +1001,177 @@ log('more button toggles its menu', toggles);
   await c.close();
 }
 
+// AS. docs/capabilities.md table 1: every thing on a page × what you can do with it (desktop)
+{
+  const fs = createRequire(import.meta.url)('fs');
+  const md = fs.readFileSync(new URL('../docs/capabilities.md', import.meta.url), 'utf8');
+  const table = (n) => { const part = md.split(/^## /m).find((p) => p.startsWith(n + '.')); const rows = part.split('\n').filter((l) => /^\| /.test(l)).map((l) => l.slice(1, -1).split('|').map((c) => c.trim())); return { head: rows[0], rows: rows.slice(2) }; };
+  const { head, rows } = table('1');
+  const col = (row, name) => row[head.indexOf(name)];
+  const works = (cell) => cell.startsWith('✓');
+  const c = await b.newContext({ viewport: { width: 1280, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] }); const P = await c.newPage();
+  P.on('pageerror', (e) => errors.push('capabilities: ' + e.message));
+  await P.goto(url); await P.waitForSelector('#boot', { state: 'detached', timeout: 90000 }); await P.waitForTimeout(500);
+  const E = (f, a) => P.evaluate(f, a), w = (ms) => new Promise((r) => setTimeout(r, ms));
+  // the paragraphs fixture (PDF text; page 2: drawing in the content and a graphic) plus a page of everything Margin makes
+  await E((bytes) => window.__margin.app.open(new Uint8Array(bytes), 'objects.pdf'), [...fs.readFileSync(new URL('./fixtures/paragraphs.pdf', import.meta.url))]); await w(1200);
+  await E(async () => {
+    const { app, writeRichText } = window.__margin, d = app.doc, me = 'Me', px = new Uint8ClampedArray(64).fill(120);
+    await app.mutate('blank', { pages: 'all', structure: true }, () => d.insertBlank(2, 612, 792));
+    await app.mutate('objects', { pages: [2] }, async () => {
+      await writeRichText(d, 2, { v: 1, paras: [[{ t: 'A Margin paragraph that wraps across more than one line of text here.' }]], font: 'sarabun', size: 12, color: '000000', align: 'left', lh: 1.4, bm: [1, 0, 0, 1, 60, 740], width: 200 });
+      d.addNote(2, { x: 400, y: 740 }, 'note', [246, 214, 74, 255], me);
+      d.addMarkup(2, 9, [{ l: 300, r: 400, b: 676, t: 692 }], [246, 214, 74, 255], me);
+      d.addMarkup(2, 10, [{ l: 420, r: 520, b: 676, t: 692 }], [214, 69, 52, 255], me);
+      d.addMarkup(2, 12, [{ l: 300, r: 400, b: 640, t: 656 }], [214, 69, 52, 255], me);
+      d.addRedactMark(2, [{ l: 300, r: 380, b: 560, t: 590 }], me);
+      d.addShape(2, 5, { l: 60, r: 160, b: 560, t: 620 }, [37, 99, 235, 255], 2, me);
+      d.addShape(2, 6, { l: 180, r: 280, b: 560, t: 620 }, [37, 99, 235, 255], 2, me);
+      d.addLine(2, { x: 60, y: 500 }, { x: 200, y: 530 }, [214, 69, 52, 255], 2, ['None', 'OpenArrow'], me);
+      d.addInk(2, [[{ x: 240, y: 500 }, { x: 270, y: 530 }, { x: 300, y: 500 }, { x: 330, y: 530 }]], [22, 140, 82, 255], 2, me);
+      d.addImageStamp(2, { l: 400, r: 520, b: 490, t: 530 }, px, 4, 4, me, 'Signature');
+      d.addImage(2, [80, 0, 0, 60, 60, 380], { rgba: px, w: 4, h: 4 });
+      d.addLink(2, { l: 400, r: 520, b: 400, t: 420 }, { uri: 'https://example.com/' });
+    });
+    // a form field on its own (fields are listed by their annotation index)
+    await app.mutate('field', { pages: [2] }, () => d.createField(2, 'text', { l: 200, r: 360, b: 400, t: 422 }, 'field1'));
+  });
+  for (const [box, tip, text] of [[{ l: 60, r: 220, t: 330, b: 300 }, null, 'Text box'], [{ l: 300, r: 460, t: 330, b: 300 }, { x: 280, y: 260 }, 'Callout']]) {
+    await E(async ([box, tip]) => { const { ix, viewer } = window.__margin; await ix.textbox.edit(viewer.views[2], null, { box, ...(tip ? { tip } : {}), text: '', style: ix.textbox.style() }); }, [box, tip]);
+    await w(200); await P.keyboard.type(text); await E(async () => { await window.__margin.ix.textbox.open.done(true); }); await w(600);
+  }
+  const at = (page, x, y) => E(([i, x, y]) => { const pv = window.__margin.viewer.views[i], [px, py] = pv.tf.apply(x, y), o = pv.ov.getBoundingClientRect(); return { x: o.x + px, y: o.y + py }; }, [page, x, y]);
+  const scrollTo = async (page, y) => { await E(([p, y]) => { const { viewer } = window.__margin, pv = viewer.views[p], [, py] = pv.tf.apply(0, y), o = pv.ov.getBoundingClientRect(), v = viewer.el.getBoundingClientRect(); viewer.el.scrollTop += o.y + py - (v.y + v.height * 0.45); }, [page, y]); await w(350); };
+  await E(() => window.__margin.app.setTool('stamp')); await scrollTo(2, 180); { const p = await at(2, 120, 180); await P.mouse.click(p.x, p.y); await w(800); }
+  await E(() => window.__margin.app.setTool('select')); await w(300);
+  const saved = await E(() => Array.from(window.__margin.app.doc.save()));
+  const keys = await E(() => {
+    const { app, arrange, viewer } = window.__margin, items = (p) => arrange.allItems(viewer.views[p]), objs = app.doc.textObjects(0);
+    const byText = (q) => items(0).find((it) => it.kind === 'line' && objs.some((o) => it.objs.includes(o.index) && o.text.includes(q)))?.key;
+    const lab = (p, l) => items(p).find((it) => it.label === l)?.key;
+    return { 'PDF line': [0, byText('amon@example.com')], 'PDF paragraph': [0, byText('Margin edits PDFs')], 'Margin paragraph': [2, items(2).find((it) => it.kind === 'block')?.key], 'Text box': [2, lab(2, 'Text box')], Callout: [2, lab(2, 'Callout')], Note: [2, lab(2, 'Note')], Highlight: [2, lab(2, 'Highlight')], Underline: [2, lab(2, 'Underline')], Strikeout: [2, lab(2, 'Strikeout')], 'Redaction mark': [2, lab(2, 'Redaction mark')], Rectangle: [2, lab(2, 'Rectangle')], Ellipse: [2, lab(2, 'Ellipse')], 'Line / arrow': [2, lab(2, 'Line')], 'Drawing (ink)': [2, lab(2, 'Drawing')], Stamp: [2, lab(2, 'Stamp')], Signature: [2, lab(2, 'Signature')], Image: [2, lab(2, 'Image')], 'Graphic from the PDF': [1, lab(1, 'Graphic')], 'Form field': [2, lab(2, 'Form field')], Link: [2, lab(2, 'Link')] };
+  });
+  const TOOLS = { Text: 'edittext', Select: 'select', 'Form field': 'form', Link: 'link' };
+  const reopen = async () => { await E((b) => window.__margin.app.open(new Uint8Array(b), 'objects.pdf'), saved); await w(900); };
+  const item = (page, key) => E(([p, k]) => window.__margin.arrange.allItems(window.__margin.viewer.views[p]).find((i) => i.key === k)?.bounds || null, [page, key]);
+  const sig = (page, label, kind) => E(([p, l, k]) => window.__margin.arrange.allItems(window.__margin.viewer.views[p]).filter((i) => i.label === l && i.kind === k).map((i) => [i.bounds.l, i.bounds.b, i.bounds.r, i.bounds.t].map((v) => Math.round(v)).join(',')).sort().join(' '), [page, label, kind]);
+  const count = () => E(() => window.__margin.viewer.views.reduce((n, v) => n + window.__margin.arrange.allItems(v).length, 0));
+  const center = async (page, key) => { const r = await item(page, key); await scrollTo(page, (r.b + r.t) / 2); return at(page, (r.l + r.r) / 2, (r.b + r.t) / 2); };
+  const state = () => E(() => { const { ix, arrange } = window.__margin; return ix.editor ? 'edits it' : ix.textbox?.open ? 'text box editor' : document.querySelector('.modal') ? 'opens its settings' : arrange.sel ? 'selects' : '—'; });
+  const quiet = async () => {
+    for (let i = 0; i < 3 && (await E(() => !!document.querySelector('.modal, .ctxmenu'))); i++) { await P.keyboard.press('Escape'); await w(250); }
+    await E(() => { const { ix } = window.__margin; if (ix.editor) ix.cancelEditor(); ix.textbox?.open?.done(false); document.activeElement?.blur?.(); }); await w(150);
+  };
+  const undoTo = async (n) => { await E(async (n) => { const { app } = window.__margin; while (app.undoStack.length > n) app.undo(); }, n); await w(500); };
+  const out = [];
+  for (const row of rows) {
+    const name = row[0], tool = TOOLS[col(row, 'Tool')], seen = {};
+    if (name.startsWith('Drawing in the PDF')) {
+      // not an object Margin knows: nothing to pick up at the rectangle's edge
+      await reopen(); await E(() => window.__margin.app.setTool('select')); await scrollTo(1, 660);
+      const hit = await E(() => { const { arrange, viewer } = window.__margin, pv = viewer.views[1], [x, y] = pv.tf.apply(72, 660); return arrange.stackAt(pv, x, y).length; });
+      const expect = ['Drag', 'Resize', 'Arrow keys', 'Delete key', 'Copy', 'Duplicate'].map((h) => works(col(row, h)));
+      out.push(name + ': ' + (hit === 0 && !expect.some(Boolean) ? 'ok' : 'picked up ' + hit));
+      continue;
+    }
+    const [page, key] = keys[name] || [];
+    if (!key) { out.push(name + ': no such thing on the test page'); continue; }
+    await reopen(); await E((t) => window.__margin.app.setTool(t), tool); await w(300);
+    const meta = await E(([p, k]) => { const it = window.__margin.arrange.allItems(window.__margin.viewer.views[p]).find((i) => i.key === k); return [it.label, it.kind]; }, [page, key]);
+    const base = await E(() => window.__margin.app.undoStack.length), text = tool === 'edittext';
+    const select = async () => { await quiet(); await E(([p, k, t]) => { const { app, arrange, viewer } = window.__margin; app.setTool(t); arrange.selectKey(viewer.views[p], k); }, [page, key, tool]); await w(250); };
+    // click
+    let p = await center(page, key); await P.mouse.click(p.x, p.y); await w(600); seen.Click = await state(); await quiet(); await E((t) => window.__margin.app.setTool(t), tool); await w(200);
+    // drag
+    const g0 = await sig(page, ...meta); p = await center(page, key);
+    await P.mouse.move(p.x, p.y); await P.mouse.down(); await P.mouse.move(p.x + 40, p.y + 30, { steps: 8 }); await P.mouse.up(); await w(900);
+    seen.Drag = (await sig(page, ...meta)) !== g0; await quiet(); await undoTo(base);
+    // resize: the frame's handle, or for text the editor's width handle
+    if (text) {
+      await E((t) => window.__margin.app.setTool(t), tool); p = await center(page, key); await P.mouse.click(p.x, p.y); await w(500);
+      const h = await E(() => { const e = document.querySelector('.live .edwidth'); if (!e) return null; const q = e.getBoundingClientRect(); return { x: q.x + q.width / 2, y: q.y + q.height / 2 }; });
+      const w0 = await E(() => window.__margin.ix.editor?.el.offsetWidth || 0);
+      if (h) { await P.mouse.move(h.x, h.y); await P.mouse.down(); await P.mouse.move(h.x - 60, h.y, { steps: 6 }); await P.mouse.up(); await w(300); }
+      seen.Resize = !!h && (await E(() => window.__margin.ix.editor?.el.offsetWidth || 0)) < w0 - 20; await quiet();
+    } else {
+      await select(); const s0 = await item(page, key);
+      const h = await E(() => { const e = document.querySelector('.oframe .ohandle.e') || document.querySelector('.oframe .ohandle.se') || document.querySelector('.oframe .ohandle.pt'); if (!e) return null; const q = e.getBoundingClientRect(); return { x: q.x + q.width / 2, y: q.y + q.height / 2 }; });
+      if (h) { await P.mouse.move(h.x, h.y); await P.mouse.down(); await P.mouse.move(h.x + 40, h.y + 20, { steps: 8 }); await P.mouse.up(); await w(800); }
+      const s1 = await item(page, key); seen.Resize = !!h && !!s1 && (Math.abs((s1.r - s1.l) - (s0.r - s0.l)) > 2 || Math.abs((s1.t - s1.b) - (s0.t - s0.b)) > 2); await quiet(); await undoTo(base);
+    }
+    // keyboard: arrow, Delete, Copy (then Paste), Duplicate
+    for (const [h, keysPressed] of [['Arrow keys', ['ArrowRight']], ['Duplicate', ['Control+d']], ['Copy', ['Control+c', 'Control+v']], ['Delete key', ['Delete']]]) {
+      await select(); const g = await sig(page, ...meta), n0 = await count();
+      let copied = true;
+      for (const k of keysPressed) {
+        await E(() => { const t = document.querySelector('#toast'); if (t) t.hidden = true; });
+        await P.keyboard.press(k); await w(900);
+        // Copy: its message says it copied (a paste alone could bring back something copied before)
+        if (k === 'Control+c') copied = await E(() => /copied\. Paste/.test(document.querySelector('#toast:not([hidden])')?.textContent || ''));
+      }
+      await w(600);
+      seen[h] = h === 'Arrow keys' ? (await sig(page, ...meta)) !== g : h === 'Delete key' ? (await count()) < n0 : h === 'Copy' ? copied && (await count()) > n0 : (await count()) > n0;
+      await quiet(); await undoTo(base);
+    }
+    // right-click with its own tool
+    await E((t) => window.__margin.app.setTool(t), tool); await w(200); p = await center(page, key); await P.mouse.click(p.x, p.y, { button: 'right' }); await w(400);
+    seen['Right-click'] = await E(() => !!document.querySelector('.ctxmenu')); await P.keyboard.press('Escape'); await quiet();
+    const wrong = [];
+    if (!col(row, 'Click').startsWith(seen.Click) && !(col(row, 'Click') === '—' && seen.Click === '—')) wrong.push('Click: ' + seen.Click);
+    for (const h of ['Drag', 'Resize', 'Arrow keys', 'Delete key', 'Copy', 'Duplicate']) if (seen[h] !== works(col(row, h))) wrong.push(h + ': ' + (seen[h] ? 'works' : 'doesn\'t'));
+    if (seen['Right-click'] !== !col(row, 'Right-click').includes('none')) wrong.push('Right-click: ' + (seen['Right-click'] ? 'a menu' : 'none'));
+    out.push(name + ': ' + (wrong.length ? wrong.join('; ') : 'ok'));
+  }
+  for (const line of out) log('capability ' + line.split(': ')[0], line.split(': ').slice(1).join(': '));
+  await c.close();
+}
+
+// AT. docs/capabilities.md table 2: every feature can be found where the table says, on a desktop and on a phone
+{
+  const fs = createRequire(import.meta.url)('fs');
+  const md = fs.readFileSync(new URL('../docs/capabilities.md', import.meta.url), 'utf8');
+  const part = md.split(/^## /m).find((p) => p.startsWith('2.')), rows = part.split('\n').filter((l) => /^\| /.test(l)).map((l) => l.slice(1, -1).split('|').map((c) => c.trim())).slice(2);
+  const { devices } = createRequire(import.meta.url)('playwright');
+  for (const [phone, column] of [[false, 1], [true, 2]]) {
+    const c = await b.newContext(phone ? { ...devices['Pixel 7'] } : { viewport: { width: 1280, height: 900 } }); const P = await c.newPage();
+    P.on('pageerror', (e) => errors.push('features: ' + e.message));
+    await P.goto(url); await P.waitForSelector('#boot', { state: 'detached', timeout: 90000 }); await P.waitForTimeout(600);
+    const E = (f, a) => P.evaluate(f, a);
+    // visible controls by name (aria-label, title or text; "Hide x" and "Show x" are the same button)
+    const shown = (names) => E((names) => {
+      const label = (e) => (e.getAttribute('aria-label') || e.getAttribute('title') || e.textContent).trim().replace(/\s+/g, ' ');
+      const all = [...document.querySelectorAll('button, [role=menuitem], [role=tab], a[href], input')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.right > 0 && r.left < innerWidth && getComputedStyle(e).visibility !== 'hidden'; }).map(label);
+      const norm = (s) => s.replace(/^(Hide|Show) /, '');
+      return names.map((n) => all.some((l) => norm(l).startsWith(norm(n))));
+    }, names);
+    const results = [];
+    for (const row of rows) {
+      const cell = row[column], [where, rest] = cell.includes(':') ? [cell.slice(0, cell.indexOf(':')), cell.slice(cell.indexOf(':') + 1).trim()] : [cell, ''];
+      let ok;
+      if (cell.startsWith('✗')) {
+        // missing: the other column's controls are not offered here
+        const other = row[3 - column], names = other.includes(':') ? other.slice(other.indexOf(':') + 1).split(',').map((s) => s.replace(/\(.*?\)/g, '').trim()) : [];
+        ok = names.length ? !(await shown(names)).some(Boolean) : true;
+      } else if (where === 'bar') {
+        ok = rest === 'search box' ? await E(() => { const i = document.querySelector('.search input, .search'); return !!i && i.getBoundingClientRect().width > 0; }) : (await shown(rest.split(',').map((s) => s.replace(/\(.*?\)/g, '').trim()))).every(Boolean);
+      } else if (where === 'more') {
+        await E(() => document.querySelector('#btn-more').click()); await P.waitForTimeout(300);
+        ok = (await shown([rest.replace(/…$/, '')])).every(Boolean);
+        await P.keyboard.press('Escape'); await P.waitForTimeout(150);
+      } else if (where === 'pages') {
+        const was = await E(() => document.querySelector('#btn-pages')?.getAttribute('aria-pressed'));
+        if (phone && was !== 'true') { await E(() => document.querySelector('#btn-pages').click()); await P.waitForTimeout(500); }
+        ok = rest === 'drag a thumbnail' ? await E(() => document.querySelectorAll('#thumbs .thumb').length > 0) : (await shown(rest.split(',').map((s) => s.trim()))).every(Boolean);
+        if (phone && was !== 'true') { await E(() => document.querySelector('#btn-pages').click()); await P.waitForTimeout(400); }
+      } else if (where === 'rail') ok = await E(() => document.querySelectorAll('.rail .tool, [data-tool]').length >= 18);
+      else ok = ['pinch', 'automatic'].includes(cell);
+      results.push(row[0] + (ok ? '' : ' ✗'));
+    }
+    log('features ' + (phone ? 'phone' : 'desktop'), results.filter((r) => r.endsWith(' ✗')).length ? results.filter((r) => r.endsWith(' ✗')) : 'all ' + results.length + ' where the table says');
+    await c.close();
+  }
+}
+
 // AP. what a press does: every row of docs/gestures.md, with a mouse on a desktop and a finger on a phone
 {
   const fs = createRequire(import.meta.url)('fs');

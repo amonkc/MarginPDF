@@ -1,4 +1,4 @@
-version v2.56.0
+version v2.56.1
 pages [3,[612,792],[612,792],[612,792]]
 search Margin 2
 annots0 [[9,96,397,"246,214,74"],[1,520,680,"246,214,74"]]
@@ -128,6 +128,28 @@ text box formatted from the ribbon while editing true,true,15,37 99 235 255,[[{"
 text box made italic when selected [[{"t":"plain ","i":true},{"t":"bold","b":true,"i":true},{"t":" ","i":true},{"t":"words","i":true,"u":true}]],C 255 255 255,listed 214 69 52
 wrapped lines (no line ends in an opening bracket) The meeting moved to | Friday (end of day) as | agreed.
 paragraphs found ["Margin edits P:3","The second par:3","Margin edits P:3","The second par:3","•:2","•:2","•:2","Name:1","Amon:1","amon@example.c:1","Email:1","Plan:1","Team:1","Seats:1","12:1"]
+capability PDF paragraph ok
+capability Margin paragraph ok
+capability Text box ok
+capability Callout ok
+capability Note ok
+capability Highlight ok
+capability Underline ok
+capability Strikeout ok
+capability Redaction mark ok
+capability Rectangle ok
+capability Ellipse ok
+capability Line / arrow ok
+capability Drawing (ink) ok
+capability Stamp ok
+capability Signature ok
+capability Image ok
+capability Graphic from the PDF ok
+capability Form field ok
+capability Link ok
+capability Drawing in the PDF's content (lines, boxes) ok
+features desktop all 36 where the table says
+features phone all 36 where the table says
 gestures: rows 46
 gesture S-M1 ok
 gesture S-M2 ok

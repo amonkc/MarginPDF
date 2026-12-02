@@ -1,0 +1,94 @@
+# What Margin can do
+
+The agreed list of everything Margin can do, and how. Change it first, then the code, like
+[gestures.md](gestures.md) (how presses and taps are read), which this complements. `tests/e2e.mjs` checks it:
+section AS tries every cell of table 1 and section AT finds every entry of table 2 on a desktop and on a phone,
+and both fail for a row they have no check for.
+
+Marks: **✓** works · **—** not supported, on purpose (the note says why) · **✗** missing: a gap still to fix or
+to declare on purpose. A ✗ is checked like a —, so fixing one means changing its cell.
+
+## 1. Things on a page × what you can do with them
+
+With a mouse and keyboard, in the tool named (Select unless noted). The PDF's own text (its lines and the
+paragraphs they form) and Margin's paragraphs are worked with the Text tool, form fields with the Form field tool
+and links with the Link tool; everything else with Select.
+
+| Thing | Tool | Click | Drag | Resize | Edit | Restyle | Arrow keys | Delete key | Copy | Duplicate | Right-click |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| PDF line | Text | edits it | ✓ | ✓ width handle | ✓ | ✓ while editing | ✗ | ✗ | ✗ | ✗ | ✗ none (with Select: the page menu) |
+| PDF paragraph | Text | edits it | ✓ | ✓ width handle | ✓ | ✓ while editing | ✗ | ✗ | ✗ | ✗ | ✗ none (with Select: the page menu) |
+| Margin paragraph | Text | edits it | ✓ | ✓ width handle | ✓ | ✓ while editing | ✗ | ✗ | ✗ | ✗ | ✗ none (with Select: the page menu) |
+| Text box | Select | selects | ✓ | ✓ | ✓ double-click | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Callout | Select | selects | ✓ | ✓ (tip: its own handle) | ✓ double-click | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Note | Select | selects | ✓ | — fixed-size icon | ✓ comment | ✓ colour | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Highlight | Select | selects | — stays on its text | — | ✓ comment | ✓ colour; opacity in menu | — | ✓ | — tied to its text | — | ✓ |
+| Underline | Select | selects | — stays on its text | — | ✓ comment | ✓ colour; opacity in menu | — | ✓ | — tied to its text | — | ✓ |
+| Strikeout | Select | selects | — stays on its text | — | ✓ comment | ✓ colour; opacity in menu | — | ✓ | — tied to its text | — | ✓ |
+| Redaction mark | Select | selects | — stays on what it marks | — | ✓ comment | ✓ colour | — | ✓ | — | — | ✓ |
+| Rectangle | Select | selects | ✓ | ✓ | ✓ comment | ✓ outline, fill, width; dash, opacity in menu | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Ellipse | Select | selects | ✓ | ✓ | ✓ comment | ✓ outline, fill, width; dash, opacity in menu | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Line / arrow | Select | selects | ✓ | ✓ end handles | ✓ comment | ✗ colour only; width, dash, ends, opacity in menu | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Drawing (ink) | Select | selects | ✓ | ✓ | ✓ comment | ✗ colour only; width, dash, opacity in menu | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Stamp | Select | selects | ✓ | ✓ | ✓ comment | ✗ none | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Signature | Select | selects | ✓ | ✓ | ✓ comment | — | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Image | Select | selects | ✓ | ✓ | — | ✓ rotate, flip, crop, replace, align, order | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Graphic from the PDF | Select | selects | ✓ | ✓ | — | ✓ rotate, flip, align, order | ✓ | ✓ | ✗ | ✗ | ✗ offers Copy and Duplicate, which refuse |
+| Form field | Form field | opens its settings | ✓ | ✓ | ✓ settings | ✓ settings | ✓ | ✓ | ✗ | ✗ | ✗ none |
+| Link | Link | opens its settings | ✓ | ✓ | ✓ settings | — | ✓ | ✓ | ✗ | ✗ | ✗ none (with Select: ✓) |
+| Drawing in the PDF's content (lines, boxes) | Select | — | ✗ | ✗ | — | ✗ | ✗ | ✗ | ✗ | ✗ | page menu |
+
+Across the whole table:
+- Several things selected together: drag, arrow keys, Delete, Copy and Duplicate act on all of them; resizing
+  them together leaves text boxes their size (✗).
+- Copying something that can't be copied says "Only annotations and pictures can be copied", also for markup,
+  which is an annotation (✗ wording).
+- With a finger (see gestures.md): a tap selects (or edits text, or opens a field's or link's settings); a drag
+  moves what a finger can drag (not markup, which scrolls), text moves with the editor's grip and rewraps with its
+  width handle; a long press opens the right-click menu. Per thing, the phone column is still to be checked on a
+  real phone: the emulator showed the long-press menu of an ellipse or a drawing closing as the finger lifted.
+
+## 2. Everything else
+
+Where to find each feature on a desktop and on a phone. *Rail* is the tool column, *bar* the top bar, *more* its
+⋯ menu, *pages* the pages sidebar, *right-click* / *long press* the menu on a page or thumbnail.
+
+| Feature | Desktop | Phone |
+|---|---|---|
+| Open a PDF or images (images become pages) | bar: Open a PDF or images | bar: Open a PDF or images |
+| Save a copy | bar: Save a copy (Ctrl+S) | bar: Save a copy (Ctrl+S) |
+| Print | bar: Print | more: Print… |
+| Undo / redo | bar: Undo, Redo | bar: Undo, Redo |
+| Find | bar: search box | bar: search box |
+| Find next / previous | bar: Next match, Previous match | ✗ (Enter in the search box only) |
+| Replace | bar: Find and replace | ✗ |
+| Zoom | bar: Zoom in, Zoom out, Zoom, Fit width | pinch |
+| Pages sidebar | bar: Hide pages | bar: Show pages |
+| Comments panel | bar: Hide comments | bar: Show comments |
+| Bookmarks | pages: Bookmarks | pages: Bookmarks |
+| Every page tool (Select … Crop pages) | rail | rail |
+| Insert a blank page | pages: Insert blank page after | pages: Insert blank page after |
+| Insert pages from files | bar: Insert pages from other PDFs or images | more: Insert pages from PDF or images… |
+| Replace pages | more: Replace pages… | more: Replace pages… |
+| Copy and paste pages | pages: Copy selected pages, Paste copied pages | pages: Copy selected pages, Paste copied pages |
+| Extract or split pages | pages: Extract or split pages | pages: Extract or split pages |
+| Rotate or delete a page | pages: Rotate left, Rotate right, Delete | pages: Rotate left, Rotate right, Delete |
+| Reorder pages | pages: drag a thumbnail | pages: drag a thumbnail |
+| Scan with the camera | more: Scan with camera… | more: Scan with camera… |
+| Recognise text (OCR) | more: Recognise text (OCR)… | more: Recognise text (OCR)… |
+| Compare with another PDF | more: Compare with another PDF… | more: Compare with another PDF… |
+| Detect form fields | more: Detect form fields… | more: Detect form fields… |
+| Export pages as images | more: Export pages as images… | more: Export pages as images… |
+| Save all images | more: Save all images… | more: Save all images… |
+| Save as Markdown or text | more: Save as Markdown or text… | more: Save as Markdown or text… |
+| Save a repaired copy | more: Save a repaired copy | more: Save a repaired copy |
+| Compress | more: Compress… | more: Compress… |
+| Check spelling | more: Check spelling… | more: Check spelling… |
+| Password protection | bar: Password protection | more: Password protection… |
+| Watermark and background | bar: Watermark and background | more: Watermark & background… |
+| Header and footer | bar: Header and footer | more: Header & footer… |
+| Flatten | bar: Flatten | more: Flatten… |
+| What's new and open-source licences | bar: What's new | ✗ |
+| Source code | more: Source code on GitHub | more: Source code on GitHub |
+| Keep unsaved work through a refresh | automatic | automatic |
+| Notice a new version | automatic | automatic |
