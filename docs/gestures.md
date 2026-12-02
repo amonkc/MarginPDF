@@ -44,12 +44,15 @@ or the keyboard away.
 | T-M3 | Text | mouse | empty space | click | starts new text |
 | T-M4 | Text | mouse | empty space | drag | starts new text that wraps at the dragged width |
 | T-M5 | Text | mouse | outside the editor | click | saves the edit |
+| T-M6 | Text | mouse | the editor's width handle | drag | changes where the text wraps (a line from the PDF becomes a paragraph); saved with the edit |
+| T-M7 | Text | mouse | a paragraph from the PDF | drag | moves the whole paragraph (one outline per paragraph, as a click edits it) |
 | T-F1 | Text | finger | text | tap | edits it, with a grip beside it, and keeps the focus |
 | T-F2 | Text | finger | text | swipe | scrolls |
 | T-F3 | Text | finger | the editor's grip | drag | moves the text being edited (its old place is covered at once); saved with the edit |
 | T-F4 | Text | finger | outside the editor | tap | saves the edit |
 | T-F5 | Text | finger | outside the editor | swipe | scrolls; the editor stays open |
 | T-F6 | Text | finger | empty space | tap | starts new text |
+| T-F7 | Text | finger | the editor's width handle | drag | changes where the text wraps (a line from the PDF becomes a paragraph); saved with the edit |
 | F-M1 | Form field | mouse | field | click | opens its settings |
 | F-M2 | Form field | mouse | field | drag | moves it |
 | F-M3 | Form field | mouse | empty space | drag | draws a new field |

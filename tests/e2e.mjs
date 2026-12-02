@@ -986,6 +986,21 @@ log('more button toggles its menu', toggles);
   await c.close();
 }
 
+// AR. paragraphs from a word processor (tests/fixtures/paragraphs.pdf): which lines the Text tool takes as one
+{
+  const c = await b.newContext({ viewport: { width: 1280, height: 900 } }); const pg = await c.newPage();
+  pg.on('pageerror', (e) => errors.push('paragraphs: ' + e.message));
+  await pg.goto(url); await pg.waitForSelector('#boot', { state: 'detached', timeout: 90000 }); await pg.waitForTimeout(500);
+  const fs = createRequire(import.meta.url)('fs');
+  await pg.evaluate((bytes) => window.__margin.app.open(new Uint8Array(bytes), 'paragraphs.pdf'), [...fs.readFileSync(new URL('./fixtures/paragraphs.pdf', import.meta.url))]); await pg.waitForTimeout(1200);
+  log('paragraphs found', await pg.evaluate(() => {
+    const { app, arrange, viewer } = window.__margin; app.setTool('edittext');
+    const objs = app.doc.textObjects(0);
+    return arrange.allItems(viewer.views[0]).filter((it) => it.kind === 'line').sort((a, b) => b.bounds.t - a.bounds.t || a.bounds.l - b.bounds.l).map((it) => { const mine = objs.filter((o) => it.objs.includes(o.index)); return mine[0].text.trim().slice(0, 14) + ':' + new Set(mine.map((o) => Math.round(o.matrix[5]))).size; });
+  }));
+  await c.close();
+}
+
 // AP. what a press does: every row of docs/gestures.md, with a mouse on a desktop and a finger on a phone
 {
   const fs = createRequire(import.meta.url)('fs');
@@ -1059,6 +1074,25 @@ log('more button toggles its menu', toggles);
       'T-M3': async () => { await tool('edittext'); await click(await pt(2, 300, 250)); return (await E(() => window.__margin.ix.editor?.kind)) === 'new' || 'no new text'; },
       'T-M4': async () => { await tool('edittext'); const [a, z] = await pts(2, [[100, 250], [300, 250]]); await drag(a, z.x - a.x, 0); return (await E(() => Math.round(window.__margin.ix.editor?.rd.width || 0))) > 150 || 'width ' + await E(() => window.__margin.ix.editor?.rd.width); },
       'T-M5': async () => { await tool('edittext'); await click(await textPt('Pages ', 0.3)); await P.keyboard.press('End'); await P.keyboard.type('Zq'); await click(await pt(0, 515, 325)); return !(await has('.editor')) && (await E(() => window.__margin.app.doc.search('Zq').length)) > 0 || 'not saved'; },
+      'T-M6': async () => {
+        const l0 = await E(() => window.__margin.app.doc.search('Highlights, notes')[0].rects[0].l);
+        await tool('edittext'); await click(await textPt('Highlights, notes and drawings', 0.1));
+        const g = await E(() => { const r = document.querySelector('.live .edwidth').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+        await drag(g, -250, 0); await P.keyboard.press('Control+Enter'); await P.waitForTimeout(1200);
+        const r = await E((l0) => { const { app } = window.__margin; const a = app.doc.search('Highlights, notes')[0]?.rects[0], b = app.doc.search('Comments panel')[0]?.rects[0]; return a && b ? [Math.round(a.b - b.b) > 5, Math.abs(a.l - l0) < 2].join() : 'missing'; }, l0);
+        return r === 'true,true' || r;
+      },
+      'T-M7': async () => {
+        // a word processor's paragraphs (tests/fixtures/paragraphs.pdf), then the welcome document again
+        const welcome = await E(() => Array.from(window.__margin.app.doc.save()));
+        await E((bytes) => window.__margin.app.open(new Uint8Array(bytes), 'paragraphs.pdf'), [...fs.readFileSync(new URL('./fixtures/paragraphs.pdf', import.meta.url))]); await P.waitForTimeout(1200);
+        await tool('edittext');
+        const ys = () => E(() => ['Margin edits PDFs', 'paragraphs arrive as', 'before it can rewrap'].map((q) => Math.round(window.__margin.app.doc.search(q)[0].rects[0].b)));
+        const y0 = await ys(), p = await textPt('Margin edits PDFs', 0.3); await drag(p, 0, 60);
+        const y1 = await ys(), d = y1.map((y, i) => y0[i] - y);
+        await E((bytes) => window.__margin.app.open(new Uint8Array(bytes), 'Welcome to Margin.pdf'), welcome); await P.waitForTimeout(1200);
+        return d[0] > 20 && d.every((v) => Math.abs(v - d[0]) < 1) || 'moved ' + d.join(' ');
+      },
       'F-M1': async () => { await tool('form'); await click(await fieldPt('email')); return (await has('.modal')) || 'no settings'; },
       'F-M2': async () => { await tool('form'); const l = await fieldL('full_name'); await drag(await fieldPt('full_name'), 50, 20); return (await fieldL('full_name')) - l > 15 && !(await has('.modal')) || 'moved ' + ((await fieldL('full_name')) - l); },
       'F-M3': async () => { await tool('form'); const [a, z] = await pts(2, [[120, 220], [280, 200]]); await drag(a, z.x - a.x, z.y - a.y); return (await has('.modal')) || 'no new field'; },
@@ -1136,6 +1170,14 @@ log('more button toggles its menu', toggles);
       'T-F4': async () => { await openOn('Welcome to Margin'); await tap(await pt(0, 515, 325), 900); return !(await has('.editor')) || 'still open'; },
       'T-F5': async () => { await openOn('Welcome to Margin'); const p = await pt(0, 515, 325), t0 = await top(); await swipe(p); return (await top()) > t0 + 40 && (await has('.live .editor')) || 'scrolled ' + ((await top()) - t0) + ' open ' + await has('.editor'); },
       'T-F6': async () => { await tool('edittext'); await tap(await pt(0, 515, 325), 700); return (await E(() => window.__margin.ix.editor?.kind)) === 'new' || 'no new text'; },
+      'T-F7': async () => {
+        const l0 = await E(() => window.__margin.app.doc.search('Highlights, notes')[0].rects[0].l);
+        await openOn('Highlights, notes and drawings');
+        const g = await E(() => { const r = document.querySelector('.live .edwidth').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+        await fdrag(g, -180, 0); await tap(await pt(0, 515, 325), 1200);
+        const r = await E((l0) => { const { app } = window.__margin; const a = app.doc.search('Highlights, notes')[0]?.rects[0], b = app.doc.search('Comments panel')[0]?.rects[0]; return a && b ? [Math.round(a.b - b.b) > 5, Math.abs(a.l - l0) < 2].join() : 'missing'; }, l0);
+        return r === 'true,true' || r;
+      },
       'F-F1': async () => { await tool('form'); await tap(await fieldPt('email')); return (await has('.modal')) || 'no settings'; },
       'F-F2': async () => { await tool('form'); const l = await fieldL('full_name'); await fdrag(await fieldPt('full_name'), 40, 20); return (await fieldL('full_name')) - l > 10 && !(await has('.modal')) || 'moved ' + ((await fieldL('full_name')) - l); },
       'F-F3': async () => { await tool('form'); const [a, z] = await pts(2, [[120, 220], [280, 200]]), t0 = await top(); await fdrag(a, z.x - a.x, z.y - a.y); return (await has('.modal')) && (await top()) === t0 || 'dialog ' + await has('.modal') + ' scrolled ' + ((await top()) - t0); },

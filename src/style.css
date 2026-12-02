@@ -1218,6 +1218,36 @@ select.fld option {
   pointer-events: none;
 }
 /* the grip beside the text editor: drag to move the text */
+/* the editor's width handle: a bar on its right edge with a knob a finger can take */
+.edwidth {
+  position: absolute;
+  z-index: 7;
+  width: 24px;
+  margin-left: -12px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.edwidth::before {
+  content: "";
+  position: absolute;
+  left: 11px;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--accent);
+}
+.edwidth::after {
+  content: "";
+  position: absolute;
+  left: 5px;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  margin-top: -7px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 1px 4px #0005;
+}
 .edgrip {
   position: absolute;
   z-index: 7;

@@ -6,7 +6,7 @@ import { renderFreeText } from '../engine/richtext';
 import { distToSegment, dashedLine, mulAffine } from './crop';
 import { toast, h } from './dom';
 import { imageMatrix } from './images';
-import { groupTextRuns } from './interact';
+import { groupTextRuns, groupParagraphs } from './interact';
 import type { AnnotInfo, Box, ClipObj, FreeTextData, ImageSrc, Matrix, Pt, Rect } from '../engine/types';
 import type { RichText } from '../engine/richtext';
 import type { RestackMode } from '../engine/pdfium';
@@ -163,7 +163,11 @@ class Arrange {
       if (wrap?.width) wraps.set(text.margin.id, wrap);
     }
     for (const [id, bounds] of blockBounds) items.push({ wrap: wraps.get(id), kind: "block", key: "b" + id, label: id.startsWith("hf-") ? "Header / footer" : id === "wm" ? "Watermark" : id === "bg" ? "Background" : "Text", bounds: unionRect(bounds), objs: blockObjs.get(id)!, block: id, uniform: true, resizable: true, z: id === "wm" ? WATERMARK_Z : Math.max(...blockObjs.get(id)!) });
-    for (const line of groupTextRuns(this.v.textsOf(pv))) if (!line.block) items.push({ kind: "line", key: "l" + line.objs[0].index, label: "Text", bounds: line.bounds, objs: line.objs.map((o) => o.index), uniform: true, resizable: true, z: Math.max(...line.objs.map((o) => o.index)) });
+    // the PDF's own text, a paragraph at a time (what a click with the Text tool edits)
+    for (const lines of groupParagraphs(groupTextRuns(this.v.textsOf(pv)))) {
+      const objs = lines.flatMap((line) => line.objs.map((o) => o.index));
+      items.push({ kind: "line", key: "l" + lines[0].objs[0].index, label: "Text", bounds: unionRect(lines.map((line) => line.bounds)), objs, uniform: true, resizable: true, z: Math.max(...objs) });
+    }
     const area = (r: Rect) => (r.r - r.l) * (r.t - r.b);
     items.sort((a, b) => area(a.bounds) - area(b.bounds));
     return items;

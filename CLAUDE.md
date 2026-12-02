@@ -20,8 +20,10 @@ Margin is a browser PDF editor (PDFium-wasm + HarfBuzz, Vite + TypeScript) deliv
   scoped per tool (`inScope`): Form field and Link tools move their fields/links with it (`press`), the Text tool
   (`edittext`: edit, drag, or click empty space for new text) drags lines. `app.selectedAnnot` is a view of its selection (`app.annotSelection`), not separate state.
   A press on page text (not on an object) selects text instead: `textselect.ts` (`interact.texts`; copy, markup;
-  on touch a long press, `hold`). The editor's grip (`editorGrip`, `shiftX/Y`) moves text being edited, applied in
-  `commitEditor`.
+  on touch a long press, `hold`). The editor's grip (`editorGrip`, `shiftX/Y`) moves text being edited, and its width
+  handle (`editorWidthGrip`, `editor.width`) sets the wrap width; both applied in `commitEditor`. The PDF's own lines
+  are grouped into paragraphs (`paragraphOf`, `groupParagraphs`): one outline, one drag item and one editor per
+  paragraph; `tests/fixtures/paragraphs.pdf` (made by `make-paragraphs.py`) is the detection test (e2e AR).
 - Gestures: `docs/gestures.md` is the agreed table of tool × mouse/finger × gesture → result; change it before
   the behaviour. Recognition (tap, long press, double click, click-vs-drag slop) lives only in `src/ui/gesture.ts`
   (`fingerPress`, `Doubles`, `moveSlop`); don't add timers or thresholds elsewhere. e2e section AP reads the table

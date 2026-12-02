@@ -10,6 +10,15 @@ export interface ChangelogEntry {
 /** Release history shown by the version button, newest first. */
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.56.0",
+    date: "2026-12-02",
+    notes: [
+      "Text tool: the editor has a width handle on its right edge. Drag it to change where the text wraps (with a mouse or a finger); a line from the PDF becomes a paragraph.",
+      "Text tool: each paragraph of the PDF’s own text gets one outline and moves as one, matching what a click edits (before, the outlines showed single lines while a click opened the whole paragraph).",
+      "Paragraph detection is more careful: table rows, labels, list items and short lines are no longer joined into one paragraph, and double-spaced paragraphs are recognised.",
+    ],
+  },
+  {
     version: "2.55.1",
     date: "2026-12-02",
     notes: ["Text tool: Enter starts a new line in any text you edit, including lines that came with the PDF (before, Enter saved those, and only Shift+Enter added a line, which phone keyboards can’t do). Ctrl+Enter or clicking outside saves."],
@@ -751,6 +760,6 @@ const CHANGELOG: ChangelogEntry[] = [
   },
 ];
 /** Current app version (matches the newest CHANGELOG entry). */
-const VERSION = "2.55.1";
+const VERSION = "2.56.0";
 
 export { CHANGELOG, VERSION };

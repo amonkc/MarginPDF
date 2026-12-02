@@ -62,6 +62,10 @@ export type EditorState = {
   shiftY?: number;
   /** the grip that moves the text being edited */
   grip?: HTMLElement;
+  /** the handle on the editor's right edge that sets where the text wraps */
+  widthGrip?: HTMLElement;
+  /** the wrap width (text units) set with that handle; `rd.width` until then */
+  width?: number;
   /** the page as it looks without the text being edited, laid over its old place once the grip moves it */
   patch?: HTMLElement;
   selSize?: number;
@@ -171,7 +175,9 @@ class Interact {
       return;
     }
     if (tool === "edittext") {
-      for (const run of groupTextRuns(this.v.textsOf(pv))) {
+      // one box per thing a click edits: a Margin block, or a paragraph of the PDF's lines (or a single line)
+      const runs = groupTextRuns(this.v.textsOf(pv)), units = [...runs.filter((r) => r.block), ...groupParagraphs(runs).map((lines) => ({ ...lines[0], bounds: unionRect(lines.map((l) => l.bounds)) }))];
+      for (const run of units) {
         const box = pv.tf.box(run.bounds);
         pv.ov.append(h("div", { class: "tbox" + (run.block ? " block" : ""), "data-obj": String(run.objs[0].index), title: "Click to edit", style: { left: box.x - 2 + "px", top: box.y - 2 + "px", width: box.w + 4 + "px", height: box.h + 4 + "px" } }));
       }
@@ -908,7 +914,8 @@ class Interact {
     const firstSpan: Partial<Run> = rd.paras[0]?.[0] || {};
     this.editor = { pv, el, ...target, fontKey: rd.font, size: rd.size, color: hexToRgba(rd.color), align: rd.align, lh: rd.lh, style: { bold: !!firstSpan.b, italic: !!firstSpan.i, underline: !!firstSpan.u, strike: !!firstSpan.s }, bounds } as EditorState;
     this.editor.grip = this.editorGrip(this.editor);
-    pv.live.append(this.editor.grip);
+    this.editor.widthGrip = this.editorWidthGrip(this.editor);
+    pv.live.append(this.editor.grip, this.editor.widthGrip!);
     try {
       document.execCommand("styleWithCSS", false, "false");
       document.execCommand("defaultParagraphSeparator", false, "div");
@@ -1083,8 +1090,8 @@ class Interact {
   styleEditor(): void {
     const editor = this.editor;
     if (!editor) return;
-    const font = fontByKey(editor.fontKey), zoom = this.v.zoom, px = editor.size * editor.scale * zoom;
-    Object.assign(editor.el.style, { fontFamily: fontCss(font), fontSize: px + "px", color: rgbCss(editor.color), lineHeight: String(editor.lh), textAlign: editor.align, whiteSpace: editor.rd.width ? "pre-wrap" : "pre", width: editor.rd.width ? editor.rd.width * editor.scale * zoom + "px" : "auto" });
+    const font = fontByKey(editor.fontKey), zoom = this.v.zoom, px = editor.size * editor.scale * zoom, width = editor.width ?? editor.rd.width;
+    Object.assign(editor.el.style, { fontFamily: fontCss(font), fontSize: px + "px", color: rgbCss(editor.color), lineHeight: String(editor.lh), textAlign: editor.align, whiteSpace: width ? "pre-wrap" : "pre", width: width ? width * editor.scale * zoom + "px" : "auto" });
     this.placeEditor();
   }
   /**
@@ -1114,6 +1121,7 @@ class Interact {
       editor.grip.style.left = parseFloat(editor.el.style.left) - 30 + "px";
       editor.grip.style.top = parseFloat(editor.el.style.top) + "px";
     }
+    if (editor?.widthGrip) Object.assign(editor.widthGrip.style, { left: parseFloat(editor.el.style.left) + editor.el.offsetWidth + "px", top: editor.el.style.top, height: editor.el.offsetHeight + "px" });
   }
   /** Positions the editor so its first baseline sits on the text's baseline (new text: `at` is the top-left). */
   placeEditorBox(): void {
@@ -1129,10 +1137,10 @@ class Interact {
     const top = baseline - ((lineH - 1.2 * px) / 2 + 0.92 * px) - 3;
     editor.el.style.left = x - 4 + (editor.shiftX || 0) + "px";
     editor.el.style.top = top + (editor.shiftY || 0) + "px";
-    if (!editor.rd.width) {
+    if (!(editor.width ?? editor.rd.width)) {
       editor.el.style.width = "auto";
       editor.el.style.minWidth = Math.max(40, (editor.bounds ? this.v.zoom * (editor.bounds.r - editor.bounds.l) : 0) + 8) + "px";
-    }
+    } else editor.el.style.minWidth = "";
     // The estimate above assumes Latin-like font metrics; fonts with tall ascenders (Thai, CJK) put the browser's
     // baseline elsewhere. Measure where the first character's baseline actually is and move the editor onto the
     // text's baseline (existing text only: new text starts at the click).
@@ -1169,6 +1177,35 @@ class Interact {
         editor.shiftX = Math.min(Math.max(ev.clientX - x0, 40 - left - box.width), ov.clientWidth - left - 40);
         editor.shiftY = Math.min(Math.max(ev.clientY - y0, 40 - top - box.height), ov.clientHeight - top - 40);
         this.placeEditor();
+      };
+      const onUp = () => {
+        grip.removeEventListener("pointermove", onMove);
+        grip.removeEventListener("pointerup", onUp);
+        grip.removeEventListener("pointercancel", onUp);
+      };
+      grip.addEventListener("pointermove", onMove);
+      grip.addEventListener("pointerup", onUp);
+      grip.addEventListener("pointercancel", onUp);
+    });
+    return grip;
+  }
+  /**
+   * The handle on the editor's right edge: dragging it sets where the text wraps (any text: new, a paragraph, a
+   * line from the PDF, which then becomes a paragraph). Saved with the edit; at least two ems wide, and not past
+   * the page's right edge.
+   */
+  editorWidthGrip(editor: EditorState): HTMLElement {
+    const grip = h("div", { class: "edwidth", title: "Drag to change where the text wraps", "aria-label": "Text width" });
+    grip.addEventListener("pointerdown", (e) => {
+      e.preventDefault(); // keep the focus (and keyboard) in the text
+      e.stopPropagation();
+      grip.setPointerCapture(e.pointerId);
+      if (!editor.patch) this.coverOriginal(editor);
+      const onMove = (ev: PointerEvent) => {
+        const r = editor.el.getBoundingClientRect(), page = editor.pv.ov.getBoundingClientRect(), pad = 8, perPt = editor.scale * this.v.zoom;
+        const px = Math.min(Math.max(ev.clientX - r.left - pad, Math.max(24, editor.size * 2) * perPt), page.right - r.left - pad);
+        editor.width = px / perPt;
+        this.styleEditor();
       };
       const onUp = () => {
         grip.removeEventListener("pointermove", onMove);
@@ -1233,6 +1270,7 @@ class Interact {
       this.editor = null;
       editor.el.remove();
       editor.grip?.remove();
+      editor.widthGrip?.remove();
       editor.patch?.remove();
       this.onEditor(null);
       this.overlay(editor.pv);
@@ -1240,7 +1278,7 @@ class Interact {
   }
   /** Reads the editor's content back into a rich-text document. */
   editorDoc(editor: EditorState): RichText {
-    const parsed = htmlToRich(editor.el, colorHex(editor.color), editor.fontKey, editor.size), paras = parsed.paras.map(normalizeRuns), lists = parsed.lists.some(Boolean) ? parsed.lists : undefined, doc = { ...editor.rd, paras, font: editor.fontKey, size: editor.size, color: colorHex(editor.color), align: editor.align, lh: editor.lh };
+    const parsed = htmlToRich(editor.el, colorHex(editor.color), editor.fontKey, editor.size), paras = parsed.paras.map(normalizeRuns), lists = parsed.lists.some(Boolean) ? parsed.lists : undefined, doc = { ...editor.rd, paras, font: editor.fontKey, size: editor.size, color: colorHex(editor.color), align: editor.align, lh: editor.lh, width: editor.width ?? editor.rd.width };
     if (lists) doc.lists = lists;
     else delete doc.lists;
     return doc;
@@ -1258,6 +1296,7 @@ class Interact {
     this.editor = null;
     editor.el.remove();
     editor.grip?.remove();
+    editor.widthGrip?.remove();
     // the patch hiding the old place stays until the page has been drawn again with the text moved
     const patch = editor.patch;
     if (patch) setTimeout(() => patch.remove(), 1500);
@@ -1306,7 +1345,7 @@ class Interact {
           if (sameRichDoc(doc, editor.rd) && shift) return pdf.transformObjects(page, indices, [1, 0, 0, 1, shift.x, shift.y]);
           // Try changing the text in place (unless it then runs past the right margin); otherwise delete the
           // objects and write a new block, wrapped at the margin if it would run past it.
-          if (editor.kind === "object" && sameStyle && objs.length === 1 && !needsShaping(plain) && replaceObjectText(pdf, page, first.index, plain)) {
+          if (editor.kind === "object" && sameStyle && !doc.width && objs.length === 1 && !needsShaping(plain) && replaceObjectText(pdf, page, first.index, plain)) {
             if (shift) pdf.transformObjects(page, [first.index], [1, 0, 0, 1, shift.x, shift.y]);
             const now = pdf.textObjects(page).find((o) => o.index === first.index);
             if (!now || now.bounds.r <= limit + 1 + (shift?.x || 0)) return;
@@ -1593,10 +1632,28 @@ function blockRichDoc(run: TextRun): RichText {
   return richFromPlain(lines, { font: meta.font || "sarabun", size: meta.size || first.fontSize, color: meta.color || colorHex(first.color), st: meta.st || "", align: meta.al || "left", lh: meta.lh || 1.5, bm: meta.bm || unskewMatrix(first.matrix) });
 }
 
+/** The PDF's own lines (not Margin blocks) grouped into paragraphs (see paragraphOf), each top to bottom. */
+function groupParagraphs(runs: TextRun[]): TextRun[][] {
+  const seen = new Set<TextRun>(), out: TextRun[][] = [];
+  for (const run of runs) {
+    if (run.block || seen.has(run)) continue;
+    const para = paragraphOf(runs, run).filter((line) => !seen.has(line));
+    para.forEach((line) => seen.add(line));
+    if (para.length) out.push(para);
+  }
+  return out;
+}
 /**
- * The paragraph `run` belongs to: upright single-line runs of the same font, size and colour, left-aligned
- * with it, stacked at a steady line spacing (0.9–2.2 em). A line much shorter than the ones above ends the
- * paragraph. Returns the lines top to bottom, or just `[run]`.
+ * The paragraph `run` belongs to: upright single-line runs of the same font, size and colour, left-aligned with
+ * it, stacked at a steady line spacing. Lines join when the upper one was wrapped:
+ * - spacing 0.9–1.8 em, or up to 2.4 em (double-spaced text) between long lines (15 em or more) that fill the
+ *   column and have no other text on their baselines (as rows of a table do);
+ * - not two short lines (under three words, or under eight characters in Thai, CJK and other scripts written
+ *   without spaces): labels, table cells and list items, not a paragraph;
+ * - a line that starts with a bullet or number (in the line, or as a separate mark just left of it) starts a new
+ *   paragraph;
+ * - a line much shorter than the ones above, or with room left for the next line's first word, ends one.
+ * Returns the lines top to bottom, or just `[run]`.
  */
 function paragraphOf(runs: TextRun[], run: TextRun): TextRun[] {
   const metrics = (r: TextRun) => {
@@ -1604,24 +1661,36 @@ function paragraphOf(runs: TextRun[], run: TextRun): TextRun[] {
     return { font: first.fontName, size: first.fontSize * matrixScale(first.matrix), color: first.color.slice(0, 3).join(), left: r.bounds.l, base: first.matrix[5] };
   }, ref = metrics(run), isUpright = (r: TextRun) => r.objs.every((o) => Math.abs(o.matrix[1]) < 1e-3 && Math.abs(o.matrix[2]) < 1e-3 && o.matrix[0] > 0 && o.matrix[3] > 0);
   if (!isUpright(run)) return [run];
+  const em = ref.size, widthOf = (r: TextRun) => r.bounds.r - r.bounds.l, text = (r: TextRun) => r.text.trim();
+  // (Thai, Lao, Khmer, Burmese and CJK lines may have no spaces: counted in characters)
+  const short = (r: TextRun) => /[\u0E00-\u0EFF\u1000-\u109F\u1780-\u17FF\u3040-\u9FFF\uAC00-\uD7AF]/.test(text(r)) ? text(r).length < 8 : text(r).split(/\s+/).length < 3;
+  const MARK = /^([•●○◦▪■▫‣⁃–—*-]|\(?\d{1,3}[.)]|\(?[a-zA-Z][.)]|\(?[ivxIVX]{1,4}[.)])$/;
+  const startsItem = (r: TextRun) => /^([•●○◦▪■▫‣⁃–—*-]|\d{1,3}[.)]|[a-zA-Z][.)])\s/.test(text(r)) || runs.some((o) => o !== r && MARK.test(text(o)) && Math.abs(metrics(o).base - metrics(r).base) < em * 0.3 && o.bounds.r <= r.bounds.l + 1 && r.bounds.l - o.bounds.r < em * 3);
+  const rowMates = (r: TextRun) => runs.some((o) => o !== r && Math.abs(metrics(o).base - metrics(r).base) < em * 0.3 && (o.bounds.r <= r.bounds.l - em || o.bounds.l >= r.bounds.r + em) && !MARK.test(text(o)));
   const candidates = runs.filter((r) => {
     if (r.block || !isUpright(r)) return false;
     const m = metrics(r);
     return m.font === ref.font && Math.abs(m.size - ref.size) < ref.size * 0.05 && m.color === ref.color && Math.abs(m.left - ref.left) < Math.max(2, ref.size * 0.3);
-  }).sort((a, b) => metrics(b).base - metrics(a).base), widthOf = (r: TextRun) => r.bounds.r - r.bounds.l, paras: TextRun[][] = [];
+  }).sort((a, b) => metrics(b).base - metrics(a).base), paras: TextRun[][] = [];
   for (const cand of candidates) {
     const para = paras[paras.length - 1], last = para?.[para.length - 1];
     let joins = !!last;
     if (last) {
-      const step = metrics(last).base - metrics(cand).base;
-      if (step < ref.size * 0.9 || step > ref.size * 2.2) joins = false;
+      const step = metrics(last).base - metrics(cand).base, right = Math.max(...para.map((r) => r.bounds.r), cand.bounds.r), word = text(cand).split(/\s+/)[0] || "", room = right - last.bounds.r, wordW = (word.length + 1) * widthOf(cand) / Math.max(1, text(cand).length);
+      // double spacing only between lines alone on their baselines (rows of a table have neighbours)
+      const full = room <= wordW, wide = widthOf(last) >= 15 * em && full && !rowMates(last) && !rowMates(cand);
+      if (step < em * 0.9 || step > em * (wide ? 2.4 : 1.8)) joins = false;
       else if (para.length > 1) {
         const prevStep = metrics(para[para.length - 2]).base - metrics(last).base;
-        if (Math.abs(prevStep - step) > ref.size * 0.25) joins = false;
+        if (Math.abs(prevStep - step) > em * 0.25) joins = false;
       }
+      if (joins && short(last) && short(cand)) joins = false;
+      if (joins && startsItem(cand)) joins = false;
       // a short last line ends the paragraph
       if (joins && widthOf(last) < Math.max(...para.map(widthOf)) * 0.8 && para.length > 1) joins = false;
       if (joins && para.length === 1 && widthOf(last) < widthOf(cand) * 0.6) joins = false;
+      // wrapped lines end where the next word didn't fit: room for it (and a space) means a new paragraph
+      if (joins && !full) joins = false;
     }
     if (joins) para.push(cand);
     else paras.push([cand]);
@@ -1656,4 +1725,4 @@ function sameRichDoc(a: RichText, b: RichText): boolean {
   return key(a) === key(b);
 }
 
-export { TOOL_INFO, groupTextRuns, blockRichDoc, Interact, replaceRunText };
+export { TOOL_INFO, groupTextRuns, groupParagraphs, blockRichDoc, Interact, replaceRunText };
