@@ -810,19 +810,33 @@ class Arrange {
     }).catch((err) => toast(err.message, "err"));
     return true;
   }
-  /** Annotations (except links and form fields) and images can be duplicated / copied. */
+  /**
+   * Annotations, images and graphics can be duplicated / copied; not markup and redaction marks (they belong to
+   * what they mark), links, form fields or text.
+   */
   canDuplicate(item: ArrangeItem): boolean {
-    return item.kind === "annot" ? item.label !== "Link" && item.label !== "Form field" : item.kind === "image" && item.label === "Image";
+    return item.kind === "annot" ? !item.fixed && item.label !== "Link" && item.label !== "Form field" : item.kind === "image";
+  }
+  /** What can't be copied among `items`, for a message: "Highlights", "Links and form fields". */
+  notCopyable(items: ArrangeItem[]): string {
+    const plural = (it: ArrangeItem) => it.kind === "line" || it.kind === "block" ? "Text" : it.label === "Squiggly" ? "Squiggly underlines" : it.label + "s";
+    const names = [...new Set(items.filter((it) => !this.canDuplicate(it)).map(plural))].map((n, i) => i ? n.toLowerCase() : n);
+    return names.length > 1 ? names.slice(0, -1).join(", ") + " and " + names[names.length - 1] : names[0] || "";
+  }
+  /** The message for copying or duplicating (`verb`) `items` of which none can be. */
+  cantCopyMessage(items: ArrangeItem[], verb: "copied" | "duplicated"): string {
+    if (items.length && items.every((it) => it.fixed && it.label !== "Redaction mark")) return `Highlights, underlines and strikeouts belong to their text, so they can’t be ${verb}. Select other text and mark it instead.`;
+    return `${this.notCopyable(items) || "That"} can’t be ${verb}.`;
   }
   /**
-   * Clipboard data for `items` on `page`: the copyable items, their combined bounds and how many were
-   * skipped. Null when nothing could be copied.
+   * Clipboard data for `items` on `page`: the copyable items, their combined bounds, how many were skipped and
+   * which (`skippedWhat`, for a message). Null when nothing could be copied.
    */
-  clipOf(page: number, items: ArrangeItem[] = this.selected()): { items: ClipObj[]; bounds: Rect; skipped: number } | null {
+  clipOf(page: number, items: ArrangeItem[] = this.selected()): { items: ClipObj[]; bounds: Rect; skipped: number; skippedWhat: string } | null {
     const copyable = items.filter((it) => this.canDuplicate(it)), notCopyable = items.length - copyable.length;
     if (!copyable.length) return null;
     const { items: clip, skipped } = this.app.doc.readClip(page, copyable.filter((it) => it.kind === "annot").map((it) => it.annot!), copyable.filter((it) => it.kind === "image").flatMap((it) => it.objs));
-    return clip.length ? { items: clip, bounds: unionRect(copyable.map((it) => it.bounds)), skipped: notCopyable + skipped } : null;
+    return clip.length ? { items: clip, bounds: unionRect(copyable.map((it) => it.bounds)), skipped: notCopyable + skipped, skippedWhat: this.notCopyable(items).toLowerCase() } : null;
   }
   /**
    * Writes clipboard items onto `page`, offset by (dx, dy) points, as one undo step labelled `label`.
@@ -866,10 +880,10 @@ class Arrange {
   async duplicate(page: number, items: ArrangeItem[] = this.selected()): Promise<string[]> {
     const clip = this.clipOf(page, items);
     if (!clip) {
-      toast("Only annotations and pictures can be duplicated", "warn");
+      toast(this.cantCopyMessage(items, "duplicated"), "warn", 4500);
       return [];
     }
-    if (clip.skipped) toast(`${clip.skipped} object${clip.skipped === 1 ? "" : "s"} (text, links, form fields or markup) ${clip.skipped === 1 ? "wasn’t" : "weren’t"} duplicated`, "warn");
+    if (clip.skipped) toast(`${clip.skipped} object${clip.skipped === 1 ? "" : "s"}${clip.skippedWhat ? ` (${clip.skippedWhat})` : ""} ${clip.skipped === 1 ? "wasn’t" : "weren’t"} duplicated`, "warn");
     const [dx, dy] = this.screenOffset(page);
     return this.paste(page, clip.items, dx, dy, clip.items.length > 1 ? `Duplicate ${clip.items.length} objects` : "Duplicate");
   }

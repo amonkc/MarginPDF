@@ -2422,6 +2422,12 @@ class Doc {
       else skipped++;
     }
     for (const objIndex of objIndices) {
+      if (this.withPage(index, (page) => P.FPDFPageObj_GetType(P.FPDFPage_GetObject(page, objIndex)) === 5)) {
+        const pdf = this.readGraphic(index, objIndex);
+        if (pdf) items.push({ t: "pdf", pdf });
+        else skipped++;
+        continue;
+      }
       const info = this.imageInfo(index, objIndex);
       if (!info) {
         skipped++;
@@ -2440,6 +2446,54 @@ class Doc {
       items.push({ t: "img", m: info.matrix, src: { rgba: px.rgba, w: px.w, h: px.h } });
     }
     return { items, skipped };
+  }
+  /**
+   * A graphic (form XObject) of a page as a one-page PDF holding only it, in place: the page is copied into a new
+   * document and everything else on it removed. Null when that fails.
+   */
+  readGraphic(index: number, objIndex: number): Uint8Array | null {
+    const P = this.P, tmp = this.lib.create();
+    try {
+      if (!tmp.importIndices(this, [index], 0)) return null;
+      const kept = tmp.withPage(0, (page) => {
+        for (let k = P.FPDFPage_GetAnnotCount(page) - 1; k >= 0; k--) P.FPDFPage_RemoveAnnot(page, k);
+        const count = P.FPDFPage_CountObjects(page);
+        if (objIndex >= count || P.FPDFPageObj_GetType(P.FPDFPage_GetObject(page, objIndex)) !== 5) return false;
+        for (let k = count - 1; k >= 0; k--) {
+          if (k === objIndex) continue;
+          const obj = P.FPDFPage_GetObject(page, k);
+          if (P.FPDFPage_RemoveObject(page, obj)) P.FPDFPageObj_Destroy(obj);
+        }
+        return !!P.FPDFPage_GenerateContent(page);
+      });
+      return kept ? tmp.save() : null;
+    } catch {
+      return null;
+    } finally {
+      tmp.close();
+    }
+  }
+  /** Places a graphic copied with `readGraphic` on page `index`, moved by (dx, dy). Returns its object index. */
+  addGraphic(index: number, pdf: Uint8Array, dx: number, dy: number): number {
+    const P = this.P, lib = this.lib, src = lib.open(pdf);
+    try {
+      const xobject = P.FPDF_NewXObjectFromPage(this.h, src.h, 0);
+      if (!xobject) throw new Error("That graphic couldn’t be pasted");
+      try {
+        return this.withPage(index, (page) => {
+          const obj = P.FPDF_NewFormObjectFromXObject(xobject), m = lib.floats([1, 0, 0, 1, dx, dy]);
+          P.FPDFPageObj_SetMatrix(obj, m);
+          lib.free(m);
+          P.FPDFPage_InsertObject(page, obj);
+          P.FPDFPage_GenerateContent(page);
+          return P.FPDFPage_CountObjects(page) - 1;
+        });
+      } finally {
+        P.FPDF_CloseXObject(xobject);
+      }
+    } finally {
+      src.close();
+    }
   }
   /** Render an image object (e.g. inside a stamp's appearance) to RGBA at its pixel size, with its matrix. */
   renderImageObj(page: number, obj: number): RenderedImage | null {
@@ -2477,6 +2531,10 @@ class Doc {
     const P = this.P, lib = this.lib, mod = lib.M, created: string[] = [], shift = (r: Rect): Rect => ({ l: r.l + dx, r: r.r + dx, t: r.t + dy, b: r.b + dy });
     for (const item of items) {
       if (item.t === "ft") continue;
+      if (item.t === "pdf") {
+        created.push("o" + this.addGraphic(index, item.pdf, dx, dy));
+        continue;
+      }
       if (item.t === "img") {
         const m = item.m;
         created.push("o" + this.addImage(index, [m[0], m[1], m[2], m[3], m[4] + dx, m[5] + dy], item.src));

@@ -52,7 +52,10 @@
       <button class="iconbtn small" id="search-next" type="button" aria-label="Next match"><span class="ic" data-i="down"></span></button>
       <button class="iconbtn small" id="btn-replace" type="button" title="Find &amp; replace (Ctrl+H)" aria-label="Find and replace" aria-expanded="false"><span class="ic" data-i="replace"></span></button>
       <div id="replace-panel" class="replace-panel" hidden>
-        <input id="replace-input" type="text" placeholder="Replace with" aria-label="Replace with" autocomplete="off" />
+        <div class="replace-row">
+          <input id="replace-input" type="text" placeholder="Replace with" aria-label="Replace with" autocomplete="off" />
+          <button class="iconbtn small" id="rp-close" type="button" aria-label="Close find and replace"><span class="ic" data-i="close"></span></button>
+        </div>
         <div class="replace-row">
           <label class="hf-check"><input type="checkbox" id="rp-case" />Match case</label>
           <label class="hf-check"><input type="checkbox" id="rp-word" />Whole words</label>

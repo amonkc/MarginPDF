@@ -1940,6 +1940,21 @@ body.hide-comments .comments {
   #btn-replace {
     display: none;
   }
+  /* next and previous once a search has matches (Replace is in the More menu) */
+  .search.has-hits #search-prev,
+  .search.has-hits #search-next {
+    display: grid;
+  }
+  .search.has-hits > .ic {
+    display: none;
+  }
+  .search .replace-panel {
+    position: fixed;
+    top: calc(var(--bar-h) + 6px);
+    left: 8px;
+    right: 8px;
+    width: auto;
+  }
 }
 @media (max-width: 440px) {
   .brand {
@@ -2096,6 +2111,8 @@ body.hide-comments .comments {
   color: var(--ink);
 }
 .replace-panel input[type=text] {
+  flex: 1;
+  min-width: 0;
   height: 32px;
   border-radius: 7px;
   border: 1px solid var(--line);

@@ -16,9 +16,9 @@ and links with the Link tool; everything else with Select.
 
 | Thing | Tool | Click | Drag | Resize | Edit | Restyle | Arrow keys | Delete key | Copy | Duplicate | Right-click |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| PDF line | Text | edits it | ✓ | ✓ width handle | ✓ | ✓ while editing | ✗ | ✗ | ✗ | ✗ | ✗ none (with Select: the page menu) |
-| PDF paragraph | Text | edits it | ✓ | ✓ width handle | ✓ | ✓ while editing | ✗ | ✗ | ✗ | ✗ | ✗ none (with Select: the page menu) |
-| Margin paragraph | Text | edits it | ✓ | ✓ width handle | ✓ | ✓ while editing | ✗ | ✗ | ✗ | ✗ | ✗ none (with Select: the page menu) |
+| PDF line | Text | edits it | ✓ | ✓ width handle | ✓ | ✓ while editing | ✗ | ✗ | ✗ | ✗ | ✓ edit, delete |
+| PDF paragraph | Text | edits it | ✓ | ✓ width handle | ✓ | ✓ while editing | ✗ | ✗ | ✗ | ✗ | ✓ edit, delete |
+| Margin paragraph | Text | edits it | ✓ | ✓ width handle | ✓ | ✓ while editing | ✗ | ✗ | ✗ | ✗ | ✓ edit, delete |
 | Text box | Select | selects | ✓ | ✓ | ✓ double-click | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Callout | Select | selects | ✓ | ✓ (tip: its own handle) | ✓ double-click | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Note | Select | selects | ✓ | — fixed-size icon | ✓ comment | ✓ colour | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -33,16 +33,18 @@ and links with the Link tool; everything else with Select.
 | Stamp | Select | selects | ✓ | ✓ | ✓ comment | ✗ none | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Signature | Select | selects | ✓ | ✓ | ✓ comment | — | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Image | Select | selects | ✓ | ✓ | — | ✓ rotate, flip, crop, replace, align, order | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Graphic from the PDF | Select | selects | ✓ | ✓ | — | ✓ rotate, flip, align, order | ✓ | ✓ | ✗ | ✗ | ✗ offers Copy and Duplicate, which refuse |
-| Form field | Form field | opens its settings | ✓ | ✓ | ✓ settings | ✓ settings | ✓ | ✓ | ✗ | ✗ | ✗ none |
-| Link | Link | opens its settings | ✓ | ✓ | ✓ settings | — | ✓ | ✓ | ✗ | ✗ | ✗ none (with Select: ✓) |
+| Graphic from the PDF | Select | selects | ✓ | ✓ | — | ✓ rotate, flip, align, order | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Form field | Form field | opens its settings | ✓ | ✓ | ✓ settings | ✓ settings | ✓ | ✓ | ✗ | ✗ | ✓ settings, delete |
+| Link | Link | opens its settings | ✓ | ✓ | ✓ settings | — | ✓ | ✓ | ✗ | ✗ | ✓ open, copy address, settings, remove |
 | Drawing in the PDF's content (lines, boxes) | Select | — | ✗ | ✗ | — | ✗ | ✗ | ✗ | ✗ | ✗ | page menu |
 
 Across the whole table:
 - Several things selected together: drag, arrow keys, Delete, Copy and Duplicate act on all of them; resizing
   them together leaves text boxes their size (✗).
-- Copying something that can't be copied says "Only annotations and pictures can be copied", also for markup,
-  which is an annotation (✗ wording).
+- Copying or duplicating something that can't be says what it is ("Links can't be copied"); for markup, that it
+  belongs to its text. A graphic is copied as it is drawn (a one-page PDF on the clipboard), so it pastes into
+  another document or window unchanged.
+- Right-click on empty space with the Text, Form field or Link tool opens the page menu, as with Select.
 - With a finger (see gestures.md): a tap selects (or edits text, or opens a field's or link's settings); a drag
   moves what a finger can drag (not markup, which scrolls), text moves with the editor's grip and rewraps with its
   width handle; a long press opens the right-click menu. Per thing, the phone column is still to be checked on a
@@ -60,8 +62,8 @@ Where to find each feature on a desktop and on a phone. *Rail* is the tool colum
 | Print | bar: Print | more: Print… |
 | Undo / redo | bar: Undo, Redo | bar: Undo, Redo |
 | Find | bar: search box | bar: search box |
-| Find next / previous | bar: Next match, Previous match | ✗ (Enter in the search box only) |
-| Replace | bar: Find and replace | ✗ |
+| Find next / previous | bar: Next match, Previous match | bar: Next match, Previous match (once a search has matches) |
+| Replace | bar: Find and replace | more: Find and replace… |
 | Zoom | bar: Zoom in, Zoom out, Zoom, Fit width | pinch |
 | Pages sidebar | bar: Hide pages | bar: Show pages |
 | Comments panel | bar: Hide comments | bar: Show comments |
@@ -88,7 +90,7 @@ Where to find each feature on a desktop and on a phone. *Rail* is the tool colum
 | Watermark and background | bar: Watermark and background | more: Watermark & background… |
 | Header and footer | bar: Header and footer | more: Header & footer… |
 | Flatten | bar: Flatten | more: Flatten… |
-| What's new and open-source licences | bar: What's new | ✗ |
+| What's new and open-source licences | bar: What's new | more: What’s new and licences… |
 | Source code | more: Source code on GitHub | more: Source code on GitHub |
 | Keep unsaved work through a refresh | automatic | automatic |
 | Notice a new version | automatic | automatic |

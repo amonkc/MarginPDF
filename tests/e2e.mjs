@@ -1153,6 +1153,7 @@ log('more button toggles its menu', toggles);
         const other = row[3 - column], names = other.includes(':') ? other.slice(other.indexOf(':') + 1).split(',').map((s) => s.replace(/\(.*?\)/g, '').trim()) : [];
         ok = names.length ? !(await shown(names)).some(Boolean) : true;
       } else if (where === 'bar') {
+        if (/once a search has matches/.test(rest)) { await P.fill('#search-input', 'Margin'); await P.press('#search-input', 'Enter'); await P.waitForTimeout(400); }
         ok = rest === 'search box' ? await E(() => { const i = document.querySelector('.search input, .search'); return !!i && i.getBoundingClientRect().width > 0; }) : (await shown(rest.split(',').map((s) => s.replace(/\(.*?\)/g, '').trim()))).every(Boolean);
       } else if (where === 'more') {
         await E(() => document.querySelector('#btn-more').click()); await P.waitForTimeout(300);

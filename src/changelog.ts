@@ -10,6 +10,16 @@ export interface ChangelogEntry {
 /** Release history shown by the version button, newest first. */
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.57.0",
+    date: "2026-12-03",
+    notes: [
+      "Graphics that came with the PDF (logos and other drawings stored as one piece) can be copied, cut, pasted and duplicated like pictures, into the same document or another one.",
+      "Right-click works in the Text, Form field and Link tools: on text, Edit text and Delete text; on a field, its settings and Delete field; on a link, the link’s menu; on empty space, the page menu.",
+      "When something can’t be copied or duplicated, the message now says what and why (highlights and other markup belong to their text).",
+      "On a phone: Next and Previous match appear beside the search box once a search finds something, and Find and replace and What’s new are in the More menu (⋯). The find and replace panel has a close button.",
+    ],
+  },
+  {
     version: "2.56.1",
     date: "2026-12-02",
     notes: ["Behind the scenes: a maintained list of everything Margin can do, for every kind of thing on a page and every feature on desktop and phone, checked by the automated tests."],
@@ -765,6 +775,6 @@ const CHANGELOG: ChangelogEntry[] = [
   },
 ];
 /** Current app version (matches the newest CHANGELOG entry). */
-const VERSION = "2.56.1";
+const VERSION = "2.57.0";
 
 export { CHANGELOG, VERSION };

@@ -68,7 +68,7 @@ import { pageActions, Thumbs } from "./ui/thumbs";
 import { Viewer } from "./ui/viewer";
 import { DEFAULT_WATERMARK, watermarkDialog } from "./ui/watermark";
 import type { AnnotInfo, AnnotStyle, Bookmark, FreeTextStyle, LineEnd, Pt, RGBA, Rect } from "./engine/types";
-import type { Doc, LinkInfo, PageRects } from "./engine/pdfium";
+import type { Doc, FieldInfo, LinkInfo, PageRects } from "./engine/pdfium";
 import type { ArrangeItem } from "./ui/arrange";
 import type { CopiedField } from "./ui/extract";
 import type { ToolInfo } from "./ui/interact";
@@ -1804,6 +1804,8 @@ async function main(): Promise<void> {
       rect.right - 240,
       rect.bottom + 6,
       [
+        { label: "Find and replace…", shortcut: "Ctrl+H", run: () => toggleReplacePanel(true) },
+        "sep",
         { label: "Scan with camera…", run: () => void scanPages() },
         { label: "Recognise text (OCR)…", disabled: app.limits.locked, run: () => void runOcr() },
         { label: "Compare with another PDF…", run: () => compareFileInput.click() },
@@ -1842,6 +1844,7 @@ async function main(): Promise<void> {
         { label: "Replace pages…", run: () => replaceFileInput.click() },
         { label: "Extract or split pages…", run: () => pageAction("extract") },
         "sep",
+        { label: "What’s new and licences…", run: () => void showWhatsNew() },
         { label: "Source code on GitHub", icon: "github", run: () => void window.open(REPO_URL, "_blank", "noopener") },
       ],
       $<HTMLElement>("#btn-more"),
@@ -1981,6 +1984,8 @@ async function main(): Promise<void> {
         ? "No matches"
         : "";
     viewer.setHits(searchHits, hitIndex);
+    // on a phone, next and previous show once there are matches
+    searchInput.closest(".search")!.classList.toggle("has-hits", searchHits.length > 0);
     if (hitIndex >= 0) {
       const hit = searchHits[hitIndex];
       viewer.scrollToPage(hit.page, hit.rects[0]);
@@ -2033,6 +2038,7 @@ async function main(): Promise<void> {
     }
   };
   $("#btn-replace").addEventListener("click", () => toggleReplacePanel());
+  $("#rp-close").addEventListener("click", () => toggleReplacePanel(false));
   replacePanel.addEventListener("keydown", (event) => {
     event.stopPropagation();
     if (event.key === "Escape") {
@@ -3199,7 +3205,7 @@ async function main(): Promise<void> {
     const removable = cut ? selection.items.filter((item) => arrange.canDuplicate(item)) : [];
     const clip = cut && !removable.length ? null : arrange.clipOf(selection.page, selection.items);
     if (!clip) {
-      toast("Only annotations and pictures can be copied", "warn");
+      toast(arrange.cantCopyMessage(selection.items, "copied"), "warn", 4500);
       return null;
     }
     const id = Math.random().toString(36).slice(2, 10);
@@ -3220,7 +3226,7 @@ async function main(): Promise<void> {
       count === 1 ? (selection.items.length === 1 ? selection.items[0].label : "Object") : `${count} objects`;
     putObjClip(payload).then((shared) => {
       const skippedNote = clip.skipped
-        ? ` ${clip.skipped} other${clip.skipped === 1 ? "" : "s"} (text, links, form fields or markup) can’t be copied.`
+        ? ` ${clip.skipped} other${clip.skipped === 1 ? "" : "s"}${clip.skippedWhat ? ` (${clip.skippedWhat})` : ""} can’t be copied.`
         : "";
       toast(
         `${what} ${cut ? "cut" : "copied"}. Paste with Ctrl+V on any page${shared ? ", here or in another Margin window" : ""}.${skippedNote}`,
@@ -3271,7 +3277,7 @@ async function main(): Promise<void> {
     if (!clip) return toast("Nothing copied yet. Select an annotation or picture and press Ctrl+C.", "warn", 4e3);
     if (expectId && clip.id !== expectId)
       return toast("Those copied objects are no longer available: copy them again.", "warn");
-    if (!(clip.items.some((item) => item.t === "img") ? canModify() : canAnnotate()))
+    if (!(clip.items.some((item) => item.t === "img" || item.t === "pdf") ? canModify() : canAnnotate()))
       return toast("This PDF’s permissions don’t allow adding these", "warn");
     // The page in view (where the user has scrolled to), unless pasting at a spot.
     const page = at?.page ?? app.currentPage;
@@ -3728,7 +3734,7 @@ async function main(): Promise<void> {
         {
           label: clip.count === 1 ? "Paste here" : `Paste ${clip.count} objects here`,
           shortcut: "Ctrl+V",
-          disabled: !(clip.items.some((item) => item.t === "img") ? canEdit : canAnnot),
+          disabled: !(clip.items.some((item) => item.t === "img" || item.t === "pdf") ? canEdit : canAnnot),
           run: () => pasteObjects(null, { page, p: point }),
         },
         "sep",
@@ -3815,6 +3821,82 @@ async function main(): Promise<void> {
       anchor,
     );
   }
+  /** Right-click menu for a form field with the Form field tool. */
+  function fieldMenu(page: number, index: number, clientX: number, clientY: number, anchor?: HTMLElement): void {
+    const field = viewer.fieldsOf(viewer.views[page]).find((f: FieldInfo) => f.index === index);
+    if (!field || !interact.forms) return;
+    const canEdit = canModify();
+    selectForMenu(page, "a" + index);
+    openMenu(
+      clientX,
+      clientY,
+      [
+        { heading: `Field “${field.name.length > 30 ? field.name.slice(0, 29) + "…" : field.name}”` },
+        { label: "Edit field…", disabled: !canEdit, run: () => interact.forms!.editDialog(page, field) },
+        "sep",
+        {
+          label: "Delete field",
+          shortcut: "Del",
+          danger: true,
+          disabled: !canEdit,
+          run: () => {
+            const item = arrange.itemOfAnnot(page, index);
+            if (item) arrange.removeItems(page, [item], "Delete field").catch((err) => toast(err.message, "err"));
+          },
+        },
+      ],
+      anchor,
+    );
+  }
+  /** Right-click menu for text (a line or paragraph of the PDF's, or Margin's) with the Text tool. */
+  function textMenu(page: number, item: ArrangeItem, clientX: number, clientY: number): void {
+    const view = viewer.views[page];
+    if (!view) return;
+    const canEdit = canModify();
+    openMenu(clientX, clientY, [
+      { heading: item.kind === "block" ? "Text" : "Text from the PDF" },
+      { label: "Edit text", disabled: !canEdit, run: () => interact.editRun(view, item.objs[0]) },
+      "sep",
+      {
+        label: "Delete text",
+        danger: true,
+        disabled: !canEdit,
+        run: () => void arrange.removeItems(page, [item], "Delete text").catch((err) => toast(err.message, "err")),
+      },
+    ]);
+  }
+  /**
+   * Right-click with the Text, Form field or Link tool: the menu of the text, field or link clicked, or the
+   * page's menu on empty space.
+   */
+  function toolContextMenu(event: MouseEvent): void {
+    const target = event.target as HTMLElement, pageEl = target.closest<HTMLElement>(".page");
+    if (!pageEl) return;
+    const page = +pageEl.dataset.index!, view = viewer.views[page];
+    if (!view) return;
+    event.preventDefault();
+    // like a click outside it, a right-click finishes an edit (what was under the pointer may move)
+    if (interact.editor) return void interact.commitEditor();
+    const x = event.clientX, y = event.clientY, frameKey = target.closest<HTMLElement>(".oframe[data-k]")?.dataset.k;
+    if (app.tool === "form") {
+      const box = target.closest<HTMLElement>(".fbox");
+      const index = box ? +box.dataset.field! : frameKey ? +frameKey.slice(1) : -1;
+      if (index >= 0) return fieldMenu(page, index, x, y, box || undefined);
+    } else if (app.tool === "link") {
+      const box = target.closest<HTMLElement>(".lbox");
+      const index = box ? +box.dataset.link! : frameKey ? +frameKey.slice(1) : -1;
+      if (index >= 0) {
+        selectForMenu(page, "a" + index);
+        return linkMenu(page, index, x, y, box || undefined);
+      }
+    } else {
+      const obj = target.closest<HTMLElement>(".tbox")?.dataset.obj;
+      const item = obj != null ? arrange.itemsOf(view).find((it) => it.objs.includes(+obj)) : frameKey ? arrange.itemsOf(view).find((it) => it.key === frameKey) : undefined;
+      if (item) return textMenu(page, item, x, y);
+    }
+    if (arrange.sel) arrange.clear();
+    pageSpaceMenu(page, x, y, viewer.toPage(view, event));
+  }
   /** Opens the menu for the Select tool's selection: one annotation's own menu, or the object menu. */
   function selectionMenu(clientX: number, clientY: number, anchor?: HTMLElement): void {
     const ref = app.selectedAnnot;
@@ -3833,7 +3915,9 @@ async function main(): Promise<void> {
   viewer.el.addEventListener("contextmenu", (event) => {
     // A finger selecting text with a long press: not the browser's (or the page's) long-press menu.
     if (interact.texts.touching) return void event.preventDefault();
-    if (app.tool !== "select" || isTypingIn(event.target)) return;
+    if (isTypingIn(event.target)) return;
+    if (app.tool === "edittext" || app.tool === "form" || app.tool === "link") return toolContextMenu(event);
+    if (app.tool !== "select") return;
     const target = event.target as HTMLElement;
     const pageEl = target.closest<HTMLElement>(".page");
     if (!pageEl) return;

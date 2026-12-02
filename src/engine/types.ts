@@ -91,7 +91,8 @@ export type ClipAnnot = {
   ap?: string;
   images?: { m: Matrix; rgba: Uint8ClampedArray; w: number; h: number }[];
 };
-export type ClipObj = ClipAnnot | { t: 'ft'; data: FreeTextData } | { t: 'img'; m: Matrix; src: ImageSrc };
+/** `pdf`: a graphic (form XObject) as a one-page PDF holding only it, at its place on the page it came from. */
+export type ClipObj = ClipAnnot | { t: 'ft'; data: FreeTextData } | { t: 'img'; m: Matrix; src: ImageSrc } | { t: 'pdf'; pdf: Uint8Array };
 
 /** A bookmark (outline item). `path` is its position as child indices from the root. */
 export type Bookmark = { title: string; page: number; top: number | null; uri: string | null; path: number[]; children: Bookmark[] };
