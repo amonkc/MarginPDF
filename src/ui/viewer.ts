@@ -1,6 +1,6 @@
 import { svg, h } from './dom';
 import type { Rect, AnnotInfo } from '../engine/types';
-import type { Affine, FieldInfo, TextObjectInfo } from '../engine/pdfium';
+import type { Affine, FieldInfo, PageDrawing, TextObjectInfo } from '../engine/pdfium';
 import type { App } from '../app';
 
 /** Page ⇄ device transform for one page view (an engine `Affine`). */
@@ -36,6 +36,7 @@ export type PageView = {
   annots?: AnnotInfo[];
   fields?: FieldInfo[];
   texts?: TextObjectInfo[];
+  drawings?: PageDrawing[];
   /** page → device pixels at the current zoom (lazily computed; set to null to recompute) */
   tf: PageTransform;
   /** device pixels → page */
@@ -211,7 +212,7 @@ class Viewer {
       view.w = w;
       view.h = h;
       view.dirty = true;
-      view.annots = view.fields = view.texts = undefined;
+      view.annots = view.fields = view.texts = view.drawings = undefined;
       if (resized) this.sizeView(view);
       else this.overlayOf(view);
       if (view.visible) this.schedule(view.index);
@@ -368,6 +369,10 @@ class Viewer {
   }
   textsOf(view: PageView): TextObjectInfo[] {
     return view.texts ??= this.app.doc.textObjects(view.index);
+  }
+  /** The drawings in the page's content (Doc.pageDrawings), cached until invalidated. */
+  drawingsOf(view: PageView): PageDrawing[] {
+    return view.drawings ??= this.app.doc.pageDrawings(view.index);
   }
   /** Pointer position → PDF point on the page. */
   toPage(view: PageView, e: { clientX: number; clientY: number }): { x: number; y: number } {

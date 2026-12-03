@@ -1,5 +1,5 @@
 import { moveSlop } from './gesture';
-import { unionRect, ANNOT, ANNOT_NAMES, isTextMarkup, Affine, nameRadioStates } from '../engine/pdfium';
+import { unionRect, ANNOT, ANNOT_NAMES, isTextMarkup, Affine, nameRadioStates, INK_CELL, inkCell } from '../engine/pdfium';
 import { decodeRichText, writeRichText } from '../engine/richtext';
 import { removeObjects, removeById } from '../engine/text';
 import { renderFreeText } from '../engine/richtext';
@@ -43,6 +43,9 @@ export type ArrangeItem = {
   z: number;
   /** can be selected but not moved or resized (text markup and redaction marks stay on their text) */
   fixed?: boolean;
+  /** a drawing from the page content: picked only on its ink (grid cells, see Doc.pageDrawings), and a point on it */
+  ink?: Set<number>;
+  inkAt?: Pt;
 };
 
 /** The primary selection: page index and item key. */
@@ -158,6 +161,8 @@ class Arrange {
         (blockObjs.get(obj.blockId) || blockObjs.set(obj.blockId, []).get(obj.blockId))!.push(obj.index);
       } else if (obj.type === 3 || obj.type === 5) items.push({ kind: "image", key: "o" + obj.index, label: obj.type === 3 ? "Image" : "Graphic", bounds: obj.bounds, objs: [obj.index], uniform: false, resizable: true, z: obj.index });
     }
+    // drawings in the page content: lines and shapes whose ink touches, as one item
+    for (const d of this.v.drawingsOf(pv)) items.push({ kind: "image", key: "d" + d.objs[0], label: "Drawing from the PDF", bounds: d.bounds, objs: d.objs, uniform: false, resizable: true, z: Math.max(...d.objs), ink: d.ink, inkAt: d.at });
     // Rich-text blocks that wrap to a width, by block id.
     const wraps = /* @__PURE__ */ new Map<string, RichText>();
     for (const text of this.v.textsOf(pv)) if (text.margin?.rt) {
@@ -193,7 +198,7 @@ class Arrange {
     // Back to front, so the hover title is the item in front.
     if (boxes) for (const item of [...items].sort((a, b) => a.z - b.z)) {
       const box = pv.tf.box(item.bounds);
-      pv.ov.append(h("div", { class: "obox" + (item.fixed ? " still" : ""), "data-k": item.key, title: item.label, style: { left: box.x - 2 + "px", top: box.y - 2 + "px", width: box.w + 4 + "px", height: box.h + 4 + "px" } }));
+      pv.ov.append(h("div", { class: "obox" + (item.fixed ? " still" : "") + (item.ink ? " ink" : ""), "data-k": item.key, title: item.label, style: { left: box.x - 2 + "px", top: box.y - 2 + "px", width: box.w + 4 + "px", height: box.h + 4 + "px" } }));
     }
     const sel = this.sel;
     if (!sel || sel.page !== pv.index) return true;
@@ -390,6 +395,12 @@ class Arrange {
    */
   stackAt(pv: PageView, px: number, py: number): ArrangeItem[] {
     return this.itemsOf(pv).filter((it) => {
+      if (it.ink) {
+        // on its ink (within about 3 px, at least a grid cell)
+        const [x, y] = pv.inv.apply(px, py), r = Math.max(INK_CELL, 3 / this.v.zoom);
+        for (let dx = -r; dx <= r; dx += INK_CELL) for (let dy = -r; dy <= r; dy += INK_CELL) if (it.ink.has(inkCell(x + dx, y + dy))) return true;
+        return false;
+      }
       if (it.line) return distToSegment(px, py, pv.tf.apply(it.line[0].x, it.line[0].y), pv.tf.apply(it.line[1].x, it.line[1].y)) < 7;
       const box = pv.tf.box(it.bounds);
       return px >= box.x - 3 && px <= box.x + box.w + 3 && py >= box.y - 3 && py <= box.y + box.h + 3;
@@ -846,7 +857,12 @@ class Arrange {
   clipOf(page: number, items: ArrangeItem[] = this.selected()): { items: ClipObj[]; bounds: Rect; skipped: number; skippedWhat: string } | null {
     const copyable = items.filter((it) => this.canDuplicate(it)), notCopyable = items.length - copyable.length;
     if (!copyable.length) return null;
-    const { items: clip, skipped } = this.app.doc.readClip(page, copyable.filter((it) => it.kind === "annot").map((it) => it.annot!), copyable.filter((it) => it.kind === "image").flatMap((it) => it.objs));
+    const { items: clip, skipped } = this.app.doc.readClip(page, copyable.filter((it) => it.kind === "annot").map((it) => it.annot!), copyable.filter((it) => it.kind === "image" && !it.ink).flatMap((it) => it.objs));
+    // a drawing from the page goes as it is drawn, like a graphic: a one-page PDF holding just its paths
+    for (const it of copyable) if (it.ink) {
+      const pdf = this.app.doc.readGraphic(page, it.objs);
+      if (pdf) clip.push({ t: "pdf", pdf });
+    }
     const pv = this.v.views[page];
     for (const it of copyable) if ((it.kind === "line" || it.kind === "block") && pv) {
       const rt = this.textRich(pv, it);

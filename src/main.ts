@@ -4003,7 +4003,9 @@ async function main(): Promise<void> {
     if (target.closest<HTMLElement>(".fld,.sigfld,input,select,button")) return;
     event.preventDefault();
     const linkBox = target.closest<HTMLElement>(".lbox");
-    const key = target.closest<HTMLElement>("[data-k]")?.dataset.k;
+    const ovRect = view.ov.getBoundingClientRect();
+    // a drawing from the page has no box to click: found on its ink
+    const key = target.closest<HTMLElement>("[data-k]")?.dataset.k ?? (target === view.ov ? arrange.stackAt(view, event.clientX - ovRect.left, event.clientY - ovRect.top).find((it) => it.ink)?.key : undefined);
     const texts = interact.texts, at = viewer.toPage(view, event);
     if (texts.sel?.page === page && texts.sel.rects.some((r) => at.x >= r.l - 2 && at.x <= r.r + 2 && at.y >= r.b - 2 && at.y <= r.t + 2)) {
       openMenu(event.clientX, event.clientY, [

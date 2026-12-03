@@ -10,6 +10,13 @@ export interface ChangelogEntry {
 /** Release history shown by the version button, newest first. */
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.60.0",
+    date: "2026-12-03",
+    notes: [
+      "Select: lines and shapes drawn in the PDF itself (a box, a rule, a table’s grid, a logo) can be selected, moved, resized, rotated, deleted, copied and duplicated. Ones that touch are one drawing, so a table’s grid comes as a whole. Click on a line or a filled area to pick it up; clicking inside a box or a table cell still selects text or starts a selection box. Backgrounds covering the whole page are left alone.",
+    ],
+  },
+  {
     version: "2.59.0",
     date: "2026-12-03",
     notes: [
@@ -792,6 +799,6 @@ const CHANGELOG: ChangelogEntry[] = [
   },
 ];
 /** Current app version (matches the newest CHANGELOG entry). */
-const VERSION = "2.59.0";
+const VERSION = "2.60.0";
 
 export { CHANGELOG, VERSION };

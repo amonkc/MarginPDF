@@ -39,6 +39,7 @@ or the keyboard away.
 | S-F9 | Select | finger | empty space | tap | clears the selection |
 | S-F10 | Select | finger | empty space | swipe | scrolls; the selection stays |
 | S-F11 | Select | finger | form field | tap | focuses it; it keeps the focus (and the keyboard) when the window resizes and the page redraws |
+| S-F12 | Select | finger | a drawing from the PDF (lines, shapes) | swipe | scrolls (a tap selects it; its frame then drags it) |
 | T-M1 | Text | mouse | text | click | edits it |
 | T-M2 | Text | mouse | text | drag | moves it |
 | T-M3 | Text | mouse | empty space | click | starts new text |

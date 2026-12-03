@@ -37,7 +37,7 @@ and links with the Link tool; everything else with Select.
 | Graphic from the PDF | Select | selects | ✓ | ✓ | — | ✓ rotate, flip, align, order | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Form field | Form field | opens its settings | ✓ | ✓ | ✓ settings | ✓ settings | ✓ | ✓ | ✓ | ✓ | ✓ settings, copy, duplicate, delete |
 | Link | Link | opens its settings | ✓ | ✓ | ✓ settings | — | ✓ | ✓ | ✓ | ✓ | ✓ open, copy address, copy, duplicate, settings, remove |
-| Drawing in the PDF's content (lines, boxes) | Select | — | ✗ | ✗ | — | ✗ | ✗ | ✗ | ✗ | ✗ | page menu |
+| Drawing from the PDF (lines, shapes) | Select | selects | ✓ | ✓ | — | ✓ rotate, flip, align, order | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 Across the whole table:
 - Several things selected together: drag, arrow keys, Delete, Copy and Duplicate act on all of them, and Match
@@ -50,6 +50,11 @@ Across the whole table:
   joins its group with a value of its own. A graphic is copied as it is drawn (a one-page PDF on the clipboard), so it pastes into
   another document or window unchanged.
 - Right-click on empty space with the Text, Form field or Link tool opens the page menu, as with Select.
+- A drawing from the PDF is the lines and shapes in the page's content whose ink touches, as one thing (a table's
+  rules, a logo of many shapes); it is picked only on its lines or fill, so a click inside a box or a table cell
+  still selects text or starts a selection box. Shapes covering nearly the whole page (backgrounds) are left out, and so are all of them on a page of thousands
+  (a plan, a map, text drawn as outlines).
+  With a finger, a tap selects it and its frame then drags it (a swipe on it scrolls).
 - With a finger (see gestures.md): a tap selects (or edits text, or opens a field's or link's settings); a drag
   moves what a finger can drag (not markup, which scrolls), text moves with the editor's grip and rewraps with its
   width handle; a long press opens the right-click menu. Per thing, the phone column is still to be checked on a

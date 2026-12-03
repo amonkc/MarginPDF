@@ -267,7 +267,8 @@ class Interact {
     const arrange = this.arrange;
     if (!arrange) return;
     const r = pv.ov.getBoundingClientRect(), hit = arrange.cropping ? undefined : arrange.stackAt(pv, e.clientX - r.left, e.clientY - r.top)[0];
-    if (!arrange.cropping && isFinger(e) && (!hit || hit.fixed)) {
+    // (a drawing from the page is picked up by its frame once selected: a finger on it scrolls, like on text)
+    if (!arrange.cropping && isFinger(e) && (!hit || hit.fixed || hit.ink)) {
       const onText = this.texts.textAt(pv, this.v.toPage(pv, e));
       fingerPress(e, {
         tap: () => {
@@ -281,7 +282,7 @@ class Interact {
       return;
     }
     if (!arrange.cropping && !isFinger(e) && !(e.shiftKey || e.ctrlKey || e.metaKey || e.altKey)) {
-      if ((!hit || hit.fixed) && this.texts.textAt(pv, this.v.toPage(pv, e))) {
+      if ((!hit || hit.fixed || hit.ink) && this.texts.textAt(pv, this.v.toPage(pv, e))) {
         if (arrange.sel) arrange.clear();
         this.texts.down(e, pv, drag, () => {
           if (hit) arrange.down(e, pv);
@@ -300,6 +301,9 @@ class Interact {
     if (!pv) return;
     const onText = target === pv.ov && !this.arrange?.cropping && this.texts.textAt(pv, this.v.toPage(pv, e));
     pv.ov.classList.toggle("over-text", onText);
+    // a drawing from the page has no box of its own to hover: the move cursor on its ink
+    const r = pv.ov.getBoundingClientRect();
+    pv.ov.classList.toggle("over-ink", target === pv.ov && !onText && !this.arrange?.cropping && !!this.arrange?.stackAt(pv, e.clientX - r.left, e.clientY - r.top)[0]?.ink);
   }
   hoverAt = 0;
   /** Primary-button pointer-down on a page: commits an open editor, detects double-clicks, dispatches to the tool. */

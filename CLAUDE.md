@@ -20,7 +20,9 @@ Margin is a browser PDF editor (PDFium-wasm + HarfBuzz, Vite + TypeScript) deliv
   scoped per tool (`inScope`): Form field and Link tools move their fields/links with it (`press`), the Text tool
   (`edittext`: edit, drag, or click empty space for new text) drags lines; Esc in its editor leaves the text selected
   (`arrange.sel`), for the keys and the clipboard (`objectTool` in main.ts). The object clipboard (`ClipObj`) also holds
-  graphics (a one-page PDF), form fields, links and text (rich text; `arrange.textRich`). `app.selectedAnnot` is a view of its selection (`app.annotSelection`), not separate state.
+  graphics (a one-page PDF), form fields, links and text (rich text; `arrange.textRich`). Lines and shapes in the page
+  content are items too ("Drawing from the PDF"): `Doc.pageDrawings` traces path objects on a 2-pt grid and joins
+  those whose ink touches; they are hit only on their ink (`ArrangeItem.ink`, `stackAt`), never on their bounding box. `app.selectedAnnot` is a view of its selection (`app.annotSelection`), not separate state.
   A press on page text (not on an object) selects text instead: `textselect.ts` (`interact.texts`; copy, markup;
   on touch a long press, `hold`). The editor's grip (`editorGrip`, `shiftX/Y`) moves text being edited, and its width
   handle (`editorWidthGrip`, `editor.width`) sets the wrap width; both applied in `commitEditor`. The PDF's own lines

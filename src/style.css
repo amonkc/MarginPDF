@@ -1010,6 +1010,12 @@ button {
   border-radius: 2px;
   cursor: move;
 }
+.obox.ink {
+  pointer-events: none;
+}
+.ov[data-tool=select].over-ink {
+  cursor: move;
+}
 .obox:hover {
   box-shadow: 0 0 0 1px var(--sel);
 }

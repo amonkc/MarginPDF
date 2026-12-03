@@ -1049,14 +1049,19 @@ log('more button toggles its menu', toggles);
     const { app, arrange, viewer } = window.__margin, items = (p) => arrange.allItems(viewer.views[p]), objs = app.doc.textObjects(0);
     const byText = (q) => items(0).find((it) => it.kind === 'line' && objs.some((o) => it.objs.includes(o.index) && o.text.includes(q)))?.key;
     const lab = (p, l) => items(p).find((it) => it.label === l)?.key;
-    return { 'PDF line': [0, byText('amon@example.com')], 'PDF paragraph': [0, byText('Margin edits PDFs')], 'Margin paragraph': [2, items(2).find((it) => it.kind === 'block')?.key], 'Text box': [2, lab(2, 'Text box')], Callout: [2, lab(2, 'Callout')], Note: [2, lab(2, 'Note')], Highlight: [2, lab(2, 'Highlight')], Underline: [2, lab(2, 'Underline')], Strikeout: [2, lab(2, 'Strikeout')], 'Redaction mark': [2, lab(2, 'Redaction mark')], Rectangle: [2, lab(2, 'Rectangle')], Ellipse: [2, lab(2, 'Ellipse')], 'Line / arrow': [2, lab(2, 'Line')], 'Drawing (ink)': [2, lab(2, 'Drawing')], Stamp: [2, lab(2, 'Stamp')], Signature: [2, lab(2, 'Signature')], Image: [2, lab(2, 'Image')], 'Graphic from the PDF': [1, lab(1, 'Graphic')], 'Form field': [2, lab(2, 'Form field')], Link: [2, lab(2, 'Link')] };
+    return { 'PDF line': [0, byText('amon@example.com')], 'PDF paragraph': [0, byText('Margin edits PDFs')], 'Margin paragraph': [2, items(2).find((it) => it.kind === 'block')?.key], 'Text box': [2, lab(2, 'Text box')], Callout: [2, lab(2, 'Callout')], Note: [2, lab(2, 'Note')], Highlight: [2, lab(2, 'Highlight')], Underline: [2, lab(2, 'Underline')], Strikeout: [2, lab(2, 'Strikeout')], 'Redaction mark': [2, lab(2, 'Redaction mark')], Rectangle: [2, lab(2, 'Rectangle')], Ellipse: [2, lab(2, 'Ellipse')], 'Line / arrow': [2, lab(2, 'Line')], 'Drawing (ink)': [2, lab(2, 'Drawing')], Stamp: [2, lab(2, 'Stamp')], Signature: [2, lab(2, 'Signature')], Image: [2, lab(2, 'Image')], 'Graphic from the PDF': [1, lab(1, 'Graphic')], 'Drawing from the PDF (lines, shapes)': [1, lab(1, 'Drawing from the PDF')], 'Form field': [2, lab(2, 'Form field')], Link: [2, lab(2, 'Link')] };
   });
   const TOOLS = { Text: 'edittext', Select: 'select', 'Form field': 'form', Link: 'link' };
   const reopen = async () => { await E((b) => window.__margin.app.open(new Uint8Array(b), 'objects.pdf'), saved); await w(900); };
   const item = (page, key) => E(([p, k]) => window.__margin.arrange.allItems(window.__margin.viewer.views[p]).find((i) => i.key === k)?.bounds || null, [page, key]);
   const sig = (page, label, kind) => E(([p, l, k]) => window.__margin.arrange.allItems(window.__margin.viewer.views[p]).filter((i) => i.label === l && i.kind === k).map((i) => [i.bounds.l, i.bounds.b, i.bounds.r, i.bounds.t].map((v) => Math.round(v)).join(',')).sort().join(' '), [page, label, kind]);
   const count = () => E(() => window.__margin.viewer.views.reduce((n, v) => n + window.__margin.arrange.allItems(v).length, 0));
-  const center = async (page, key) => { const r = await item(page, key); await scrollTo(page, (r.b + r.t) / 2); return at(page, (r.l + r.r) / 2, (r.b + r.t) / 2); };
+  // the middle of a thing, or for a drawing from the PDF a point on its ink (it is picked only there)
+  const center = async (page, key) => {
+    const r = await item(page, key), ink = await E(([p, k]) => window.__margin.arrange.allItems(window.__margin.viewer.views[p]).find((i) => i.key === k)?.inkAt || null, [page, key]);
+    const [x, y] = ink ? [ink.x, ink.y] : [(r.l + r.r) / 2, (r.b + r.t) / 2];
+    await scrollTo(page, y); return at(page, x, y);
+  };
   const state = () => E(() => { const { ix, arrange } = window.__margin; return ix.editor ? 'edits it' : ix.textbox?.open ? 'text box editor' : document.querySelector('.modal') ? 'opens its settings' : arrange.sel ? 'selects' : '—'; });
   const quiet = async () => {
     for (let i = 0; i < 3 && (await E(() => !!document.querySelector('.modal, .ctxmenu'))); i++) { await P.keyboard.press('Escape'); await w(250); }
@@ -1068,14 +1073,6 @@ log('more button toggles its menu', toggles);
   const out = [];
   for (const row of rows) {
     const name = row[0], tool = TOOLS[col(row, 'Tool')], seen = {};
-    if (name.startsWith('Drawing in the PDF')) {
-      // not an object Margin knows: nothing to pick up at the rectangle's edge
-      await reopen(); await E(() => window.__margin.app.setTool('select')); await scrollTo(1, 660);
-      const hit = await E(() => { const { arrange, viewer } = window.__margin, pv = viewer.views[1], [x, y] = pv.tf.apply(72, 660); return arrange.stackAt(pv, x, y).length; });
-      const expect = ['Drag', 'Resize', 'Arrow keys', 'Delete key', 'Copy', 'Duplicate'].map((h) => works(col(row, h)));
-      out.push(name + ': ' + (hit === 0 && !expect.some(Boolean) ? 'ok' : 'picked up ' + hit));
-      continue;
-    }
     const [page, key] = keys[name] || [];
     if (!key) { out.push(name + ': no such thing on the test page'); continue; }
     await reopen(); await E((t) => window.__margin.app.setTool(t), tool); await w(300);
@@ -1136,6 +1133,12 @@ log('more button toggles its menu', toggles);
     if (seen.Restyle?.length) wrong.push('Restyle: ' + seen.Restyle.join(', '));
     if (seen['Right-click'] !== !col(row, 'Right-click').includes('none')) wrong.push('Right-click: ' + (seen['Right-click'] ? 'a menu' : 'none'));
     out.push(name + ': ' + (wrong.length ? wrong.join('; ') : 'ok'));
+  }
+  // a drawing from the PDF is picked on its ink only: inside the stroked rectangle (fixture page 2) is empty space
+  {
+    await reopen(); await E(() => window.__margin.app.setTool('select')); await scrollTo(1, 655);
+    const hits = await E(() => { const { arrange, viewer } = window.__margin, pv = viewer.views[1], n = (x, y) => { const [px, py] = pv.tf.apply(x, y); return arrange.stackAt(pv, px, py).length; }; return [n(153, 655), n(77, 655)]; });
+    out.push('drawing on its ink only: ' + (hits[0] === 0 && hits[1] === 1 ? 'ok' : `inside ${hits[0]}, on the edge ${hits[1]}`));
   }
   // Match width with several selected: a text box takes the rectangle's width
   {
@@ -1332,6 +1335,16 @@ log('more button toggles its menu', toggles);
       'S-F8': async () => { const p = await annotPt(0, 0), t0 = await top(); await swipe(p); return (await top()) > t0 + 40 || 'scrolled ' + ((await top()) - t0); },
       'S-F9': async () => { await tap(await annotPt(0, 1)); await tap(await pt(0, 515, 325)); return (await sel()) === null || 'still ' + await sel(); },
       'S-F10': async () => { await tap(await annotPt(0, 1)); const p = await pt(0, 515, 325), t0 = await top(); await swipe(p); return (await top()) > t0 + 40 && (await sel()) === 'a1' || 'scrolled ' + ((await top()) - t0) + ' selection ' + await sel(); },
+      'S-F12': async () => {
+        // a filled square drawn in page 3's content
+        await E(async () => { const { app } = window.__margin, d = app.doc, P = d.P; await app.mutate('square', { pages: [2] }, () => d.withPage(2, (page) => { const o = P.FPDFPageObj_CreateNewRect(400, 500, 60, 40); P.FPDFPageObj_SetFillColor(o, 200, 80, 40, 255); P.FPDFPath_SetDrawMode(o, 1, false); P.FPDFPage_InsertObject(page, o); P.FPDFPage_GenerateContent(page); })); });
+        await w(500);
+        const p = await pt(2, 430, 520), t0 = await top(); await swipe(p, true);
+        const swiped = [scrolled(t0, await top()), await sel()];
+        await tap(await pt(2, 430, 520));
+        const tapped = await sel();
+        return swiped[0] && swiped[1] === null && /^d/.test(tapped || '') || `scrolled ${swiped[0]}, selection ${swiped[1]}, tap selects ${tapped}`;
+      },
       'S-F11': async () => {
         await tap(await fieldPt('email'), 200);
         const el = await E(() => { window.__gestureField = document.activeElement; return document.activeElement?.className; });

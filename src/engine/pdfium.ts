@@ -495,6 +495,15 @@ export type ImageInfo = { matrix: Matrix; w: number; h: number; jpeg: boolean };
 export type ImageListItem = { k: number; w: number; h: number; ptW: number; ptH: number; jpeg: boolean; bytes: number; print: string };
 /** A selectable page object (Doc.pageObjects); `blockId` is set for Margin text blocks. */
 export type PageObjectInfo = { index: number; type: number; bounds: Rect; blockId: string };
+/**
+ * A drawing in the page content (Doc.pageDrawings): path objects whose ink touches, as one thing. `ink` holds the
+ * grid cells (INK_CELL pt, `inkCell`) its strokes and fills cover; `at` is a point on it.
+ */
+export type PageDrawing = { objs: number[]; bounds: Rect; ink: Set<number>; at: Pt };
+/** Size (pt) of the grid cells drawings are traced on: paths within about a cell of each other are one drawing. */
+const INK_CELL = 2;
+/** The grid cell holding page point (x, y). */
+const inkCell = (x: number, y: number) => (Math.floor(x / INK_CELL) + 50000) * 200000 + Math.floor(y / INK_CELL) + 50000;
 /** Parameters of a Margin "MarginText"/"MarginGlyph" content mark. */
 export type TextMark = {
   id: string;
@@ -2532,16 +2541,17 @@ class Doc {
    * A graphic (form XObject) of a page as a one-page PDF holding only it, in place: the page is copied into a new
    * document and everything else on it removed. Null when that fails.
    */
-  readGraphic(index: number, objIndex: number): Uint8Array | null {
+  readGraphic(index: number, objIndex: number | number[]): Uint8Array | null {
+    const keep = new Set(Array.isArray(objIndex) ? objIndex : [objIndex]);
     const P = this.P, tmp = this.lib.create();
     try {
       if (!tmp.importIndices(this, [index], 0)) return null;
       const kept = tmp.withPage(0, (page) => {
         for (let k = P.FPDFPage_GetAnnotCount(page) - 1; k >= 0; k--) P.FPDFPage_RemoveAnnot(page, k);
         const count = P.FPDFPage_CountObjects(page);
-        if (objIndex >= count || P.FPDFPageObj_GetType(P.FPDFPage_GetObject(page, objIndex)) !== 5) return false;
+        if ([...keep].some((k) => k >= count)) return false;
         for (let k = count - 1; k >= 0; k--) {
-          if (k === objIndex) continue;
+          if (keep.has(k)) continue;
           const obj = P.FPDFPage_GetObject(page, k);
           if (P.FPDFPage_RemoveObject(page, obj)) P.FPDFPageObj_Destroy(obj);
         }
@@ -2880,6 +2890,105 @@ Q`);
         out.push({ index: k, type, bounds, blockId: mark?.id || "" });
       }
       return out;
+    });
+  }
+  /**
+   * The drawings in a page's content: its path objects (not Margin's text, nor ones covering nearly the whole page,
+   * like a background), traced onto a grid of INK_CELL-pt cells along their strokes and over their fills. Paths
+   * whose ink comes within a cell of each other are one drawing: a table's rules, a logo of many shapes.
+   */
+  pageDrawings(index: number): PageDrawing[] {
+    const P = this.P, lib = this.lib;
+    return this.withPage(index, (page) => {
+      const pageW = P.FPDF_GetPageWidthF(page), pageH = P.FPDF_GetPageHeightF(page), paths: { index: number; bounds: Rect; cells: Set<number> }[] = [];
+      const count = P.FPDFPage_CountObjects(page);
+      // a page of many thousands of paths (a plan, a map, text drawn as outlines) is too dense to pick shapes from
+      let pathCount = 0, cellCount = 0;
+      for (let k = 0; k < count; k++) if (P.FPDFPageObj_GetType(P.FPDFPage_GetObject(page, k)) === 2) pathCount++;
+      if (pathCount > 4000) return [];
+      lib.tmp((alloc) => {
+        const buf = alloc(24), mode = alloc(8);
+        for (let k = 0; k < count && cellCount < 2e6; k++) {
+          const obj = P.FPDFPage_GetObject(page, k);
+          if (P.FPDFPageObj_GetType(obj) !== 2 || readTextMark(lib, obj, "MarginText") || readTextMark(lib, obj, "MarginGlyph")) continue;
+          P.FPDFPageObj_GetBounds(obj, buf, buf + 4, buf + 8, buf + 12);
+          const [l, b, r, t] = lib.readFloats(buf, 4), bounds = { l, b, r, t };
+          if (!(r > l || t > b) || (r - l) * (t - b) > 0.85 * pageW * pageH) continue;
+          P.FPDFPageObj_GetMatrix(obj, buf);
+          const [ma, mb, mc, md, me, mf] = lib.readFloats(buf, 6), at = (x: number, y: number): Pt => ({ x: ma * x + mc * y + me, y: mb * x + md * y + mf });
+          const filled = P.FPDFPath_GetDrawMode(obj, mode, mode + 4) && lib.M.getValue(mode, "i32") !== 0;
+          // the outline as polylines (curves flattened)
+          const polys: Pt[][] = [];
+          let cur: Pt[] = [], last: Pt = { x: 0, y: 0 }, curve: Pt[] = [];
+          for (let s = 0, n = P.FPDFPath_CountSegments(obj); s < n && s < 20000; s++) {
+            const seg = P.FPDFPath_GetPathSegment(obj, s);
+            if (!P.FPDFPathSegment_GetPoint(seg, buf, buf + 4)) continue;
+            const [x, y] = lib.readFloats(buf, 2), p = at(x, y), type = P.FPDFPathSegment_GetType(seg);
+            if (type === 2) {
+              if (cur.length) polys.push(cur);
+              cur = [p];
+            } else if (type === 1) {
+              curve.push(p);
+              if (curve.length === 3) {
+                const [c1, c2, e] = curve;
+                for (let i = 1; i <= 8; i++) {
+                  const u = i / 8, v = 1 - u;
+                  cur.push({ x: v * v * v * last.x + 3 * v * v * u * c1.x + 3 * v * u * u * c2.x + u * u * u * e.x, y: v * v * v * last.y + 3 * v * v * u * c1.y + 3 * v * u * u * c2.y + u * u * u * e.y });
+                }
+                curve = [];
+              }
+            } else cur.push(p);
+            if (type !== 1 || !curve.length) last = cur[cur.length - 1] || p;
+            if (P.FPDFPathSegment_GetClose(seg) && cur.length) cur.push(cur[0]);
+          }
+          if (cur.length) polys.push(cur);
+          const cells = new Set<number>(), mark = (x: number, y: number) => cells.add(inkCell(x, y));
+          for (const poly of polys) {
+            if (poly.length === 1) mark(poly[0].x, poly[0].y);
+            for (let i = 1; i < poly.length; i++) {
+              const a = poly[i - 1], z = poly[i], steps = Math.ceil(Math.hypot(z.x - a.x, z.y - a.y) / (INK_CELL / 2)) || 1;
+              for (let j = 0; j <= steps; j++) mark(a.x + (z.x - a.x) * j / steps, a.y + (z.y - a.y) * j / steps);
+            }
+          }
+          if (filled) {
+            // every cell whose centre is inside (even-odd over all the subpaths)
+            const y0 = Math.floor(b / INK_CELL), y1 = Math.ceil(t / INK_CELL);
+            for (let cy = y0; cy <= y1; cy++) {
+              const yc = (cy + 0.5) * INK_CELL, xs: number[] = [];
+              for (const poly of polys) for (let i = 0; i < poly.length; i++) {
+                const a = poly[i], z = poly[(i + 1) % poly.length];
+                if ((a.y <= yc) !== (z.y <= yc)) xs.push(a.x + (yc - a.y) * (z.x - a.x) / (z.y - a.y));
+              }
+              xs.sort((p, q) => p - q);
+              for (let i = 0; i + 1 < xs.length; i += 2) for (let x = xs[i]; x <= xs[i + 1]; x += INK_CELL) mark(x, yc);
+            }
+          }
+          cellCount += cells.size;
+          if (cells.size) paths.push({ index: k, bounds, cells });
+        }
+      });
+      // paths that share a cell or a neighbouring one are one drawing
+      const parent = paths.map((_, i) => i), find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i]))), owner = new Map<number, number>();
+      paths.forEach((path, i) => {
+        for (const cell of path.cells) for (const d of [0, 1, -1, 200000, -200000, 200001, 199999, -199999, -200001]) {
+          const other = owner.get(cell + d);
+          if (other != null && other !== i) parent[find(other)] = find(i);
+        }
+        for (const cell of path.cells) owner.set(cell, i);
+      });
+      const groups = new Map<number, PageDrawing>();
+      paths.forEach((path, i) => {
+        const root = find(i), group = groups.get(root);
+        if (!group) {
+          const first = path.cells.values().next().value as number;
+          groups.set(root, { objs: [path.index], bounds: path.bounds, ink: new Set(path.cells), at: { x: (Math.floor(first / 200000) - 50000 + 0.5) * INK_CELL, y: (first % 200000 - 50000 + 0.5) * INK_CELL } });
+        } else {
+          group.objs.push(path.index);
+          group.bounds = unionRect([group.bounds, path.bounds]);
+          for (const cell of path.cells) group.ink.add(cell);
+        }
+      });
+      return [...groups.values()];
     });
   }
   /** Apply `matrix` to the given page objects. */
@@ -3320,4 +3429,4 @@ function readTextMark(lib: Pdfium, obj: number, name: string): TextMark | null {
 /** Highlight, underline, strikeout or squiggly. */
 const isTextMarkup = (subtype: number): boolean => subtype === ANNOT.HIGHLIGHT || subtype === ANNOT.UNDERLINE || subtype === ANNOT.STRIKEOUT || subtype === ANNOT.SQUIGGLY;
 
-export { objectIndex, ENGINE_FULL, unionRect, compactDelta, ANNOT, Pdfium, ANNOT_NAMES, readTextMark, PdfError, calloutAnchor, isEngineAbort, isTextMarkup, FIELD, Affine, nameRadioStates, Doc };
+export { INK_CELL, inkCell, objectIndex, ENGINE_FULL, unionRect, compactDelta, ANNOT, Pdfium, ANNOT_NAMES, readTextMark, PdfError, calloutAnchor, isEngineAbort, isTextMarkup, FIELD, Affine, nameRadioStates, Doc };
