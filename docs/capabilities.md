@@ -57,8 +57,8 @@ Across the whole table:
   With a finger, a tap selects it and its frame then drags it (a swipe on it scrolls).
 - With a finger (see gestures.md): a tap selects (or edits text, or opens a field's or link's settings); a drag
   moves what a finger can drag (not markup, which scrolls), text moves with the editor's grip and rewraps with its
-  width handle; a long press opens the right-click menu. Per thing, the phone column is still to be checked on a
-  real phone: the emulator showed the long-press menu of an ellipse or a drawing closing as the finger lifted.
+  width handle; a long press opens the right-click menu, which stays open when the finger lifts (checked on a real
+  phone; the desktop emulator's synthetic touches can close it, so don't trust it there).
 
 ## 2. Everything else
 

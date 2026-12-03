@@ -2,7 +2,7 @@
   "name": "margin-pdf-editor",
   "private": true,
   "license": "MIT",
-  "version": "2.60.0",
+  "version": "2.60.1",
   "homepage": "https://marginpdf.amon-kc.workers.dev/",
   "repository": {
     "type": "git",

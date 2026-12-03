@@ -10,6 +10,11 @@ export interface ChangelogEntry {
 /** Release history shown by the version button, newest first. */
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.60.1",
+    date: "2026-12-03",
+    notes: ["Behind the scenes: the list of what Margin can do now records that a long press on a shape or drawing keeps its menu open on a real phone."],
+  },
+  {
     version: "2.60.0",
     date: "2026-12-03",
     notes: [
@@ -799,6 +804,6 @@ const CHANGELOG: ChangelogEntry[] = [
   },
 ];
 /** Current app version (matches the newest CHANGELOG entry). */
-const VERSION = "2.60.0";
+const VERSION = "2.60.1";
 
 export { CHANGELOG, VERSION };
