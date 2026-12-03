@@ -49,7 +49,7 @@ or the keyboard away.
 | T-M7 | Text | mouse | a paragraph from the PDF | drag | moves the whole paragraph (one outline per paragraph, as a click edits it) |
 | T-F1 | Text | finger | text | tap | edits it, with a grip beside it, and keeps the focus |
 | T-F2 | Text | finger | text | swipe | scrolls |
-| T-F3 | Text | finger | the editor's grip | drag | moves the text being edited (its old place is covered at once); saved with the edit |
+| T-F3 | Text | finger | the editor's grip | drag | moves the text being edited (its old place is covered at once); saved with the edit, the cover going in the same step as the page is redrawn (never over the moved text, never showing the old) |
 | T-F4 | Text | finger | outside the editor | tap | saves the edit |
 | T-F5 | Text | finger | outside the editor | swipe | scrolls; the editor stays open |
 | T-F6 | Text | finger | empty space | tap | starts new text |

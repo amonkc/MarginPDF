@@ -37,6 +37,8 @@ export type PageView = {
   fields?: FieldInfo[];
   texts?: TextObjectInfo[];
   drawings?: PageDrawing[];
+  /** elements to take away when the page is next painted (Viewer.dropOnRepaint) */
+  dropOnPaint?: HTMLElement[];
   /** page → device pixels at the current zoom (lazily computed; set to null to recompute) */
   tf: PageTransform;
   /** device pixels → page */
@@ -317,6 +319,8 @@ class Viewer {
     view.canvas.width = image.width;
     view.canvas.height = image.height;
     view.canvas.getContext("2d")!.putImageData(image, 0, 0);
+    // in the same step as the new picture, so no frame shows the page without them and without it
+    for (const el of view.dropOnPaint?.splice(0) || []) el.remove();
     view.renderedAt = this.scaleKey();
     view.dirty = false;
   }
@@ -369,6 +373,17 @@ class Viewer {
   }
   textsOf(view: PageView): TextObjectInfo[] {
     return view.texts ??= this.app.doc.textObjects(view.index);
+  }
+  /**
+   * Takes `el` (a stand-in laid over the page, such as the patch hiding text being moved) away when the page is
+   * next painted; at the latest after 5 s, in case it never is (a page scrolled out of view).
+   */
+  dropOnRepaint(view: PageView, el: HTMLElement): void {
+    (view.dropOnPaint ??= []).push(el);
+    setTimeout(() => {
+      el.remove();
+      if (view.dropOnPaint) view.dropOnPaint = view.dropOnPaint.filter((x) => x !== el);
+    }, 5000);
   }
   /** The drawings in the page's content (Doc.pageDrawings), cached until invalidated. */
   drawingsOf(view: PageView): PageDrawing[] {

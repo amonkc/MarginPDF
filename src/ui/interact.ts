@@ -1312,9 +1312,11 @@ class Interact {
     editor.el.remove();
     editor.grip?.remove();
     editor.widthGrip?.remove();
-    // the patch hiding the old place stays until the page has been drawn again with the text moved
+    // The patch hiding the old place stays until the page has been drawn again with the text moved: taken away in
+    // the same step that paints the new picture (Viewer.dropOnRepaint), never on a timer that could leave it over
+    // the moved text or show the old text again. Without a change to draw, it goes at once.
     const patch = editor.patch;
-    if (patch) setTimeout(() => patch.remove(), 1500);
+    let saved = false;
     this.onEditor(null);
     const pdf = this.app.doc, page = editor.pv.index, plain = plainText(doc), unchanged = sameRichDoc(doc, editor.rd) && !shift;
     // Moved with the grip: the text is written (or moved) that much further, with its highlights and links.
@@ -1369,9 +1371,15 @@ class Interact {
           tellFallbacks(doc.font, await writeKeptOnPage(pdf, page, doc, limit));
         });
       }
+      saved = true;
     } catch (err) {
       toast((err as Error).message || "Edit failed", "err");
       this.overlay(editor.pv);
+    } finally {
+      if (patch) {
+        if (saved) this.v.dropOnRepaint(editor.pv, patch);
+        else patch.remove();
+      }
     }
   }
   /**

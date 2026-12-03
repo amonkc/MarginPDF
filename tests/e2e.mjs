@@ -1371,9 +1371,14 @@ log('more button toggles its menu', toggles);
         await T('touchStart', [[g.x, g.y]]); await T('touchMove', [[g.x + 10, g.y + 12]]); await w(100);
         const covered = await has('.live .edpatch');
         for (let i = 2; i <= 10; i++) { await T('touchMove', [[g.x + i * 5, g.y + i * 12]]); await w(16); } await T('touchEnd', []); await w(300);
-        await tap(await pt(0, 515, 325), 1200);
+        // each repaint of the page after the edit: was the cover there just before, and still after?
+        await E(() => { const v = window.__margin.viewer, own = v.renderView; window.__paints = []; v.renderView = function (view) { const before = !!view.live.querySelector('.edpatch'); own.call(this, view); window.__paints.push([view.index, before, !!view.live.querySelector('.edpatch')]); }; });
+        const p = await pt(0, 515, 325);
+        await tap(p, 1200);
+        const paints = await E(() => { const v = window.__margin.viewer; delete v.renderView; return window.__paints.filter((x) => x[0] === 0).map((x) => x.slice(1).join('>')); });
+        const cover = paints[0] === 'true>false' && !(await has('.edpatch')) ? 'cover goes with the repaint' : 'repaints (cover before>after) ' + paints.join(' ');
         const d = await E((r0) => { const r = window.__margin.app.doc.search('Welcome to Margin')[0].rects[0]; return [Math.round(r.l - r0.l), Math.round(r0.t - r.t)]; }, r0);
-        return covered && d[0] > 10 && d[1] > 30 && !(await has('.editor')) || ['covered ' + covered, 'moved ' + d].join('|');
+        return covered && d[0] > 10 && d[1] > 30 && !(await has('.editor')) && cover === 'cover goes with the repaint' || ['covered ' + covered, 'moved ' + d, cover].join('|');
       },
       'T-F4': async () => { await openOn('Welcome to Margin'); await tap(await pt(0, 515, 325), 900); return !(await has('.editor')) || 'still open'; },
       'T-F5': async () => { await openOn('Welcome to Margin'); const p = await pt(0, 515, 325), t0 = await top(); await swipe(p); return (await top()) > t0 + 40 && (await has('.live .editor')) || 'scrolled ' + ((await top()) - t0) + ' open ' + await has('.editor'); },

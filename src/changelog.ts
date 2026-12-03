@@ -10,6 +10,11 @@ export interface ChangelogEntry {
 /** Release history shown by the version button, newest first. */
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.60.2",
+    date: "2026-12-03",
+    notes: ["Fixed: after moving text with the editor’s grip, part of it could look cut off for a moment once you tapped elsewhere (the cover hiding its old place stayed on a timer). The cover now goes in the same step as the page is redrawn."],
+  },
+  {
     version: "2.60.1",
     date: "2026-12-03",
     notes: ["Behind the scenes: the list of what Margin can do now records that a long press on a shape or drawing keeps its menu open on a real phone."],
@@ -804,6 +809,6 @@ const CHANGELOG: ChangelogEntry[] = [
   },
 ];
 /** Current app version (matches the newest CHANGELOG entry). */
-const VERSION = "2.60.1";
+const VERSION = "2.60.2";
 
 export { CHANGELOG, VERSION };
