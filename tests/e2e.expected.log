@@ -1,4 +1,4 @@
-version v2.60.2
+version v2.61.0
 pages [3,[612,792],[612,792],[612,792]]
 search Margin 2
 annots0 [[9,96,397,"246,214,74"],[1,520,680,"246,214,74"]]
@@ -15,11 +15,11 @@ after dup 8
 paste p2 1
 undo paste 0
 redo paste 1
-ribbon r RECTANGLE | Outline | Fill | Opacity
+ribbon r SHAPES | Outline | Fill | Opacity
 drew r 1
-ribbon o ELLIPSE | Outline | Fill | Opacity
+ribbon o SHAPES | Outline | Fill | Opacity
 drew o 1
-ribbon l LINE & ARROW
+ribbon l SHAPES
 drew l 1
 ribbon d DRAW
 drew d 1
@@ -35,8 +35,8 @@ dialog Print… Print
 dialog Export pages as images… Export pages as images
 dialog Compress… Compress
 dialog Password protection… Protect with a password
-dialog Watermark & background… Watermark & background
-dialog Header & footer… Header & footer
+dialog Watermark and background… Watermark & background
+dialog Header and footer… Header & footer
 dialog Flatten… Flatten
 dialog Extract or split pages… Extract pages
 dialog Check spelling… Spelling
@@ -59,7 +59,7 @@ update noticed ["vX.Y.Z · Update available","Margin v99.0.0 is availableReload"
 update window Margin v99.0.0 is available You have vX.Y.Z. Reload to update; your unsaved changes are kept. v99.0.0 A test release. Later Reload now
 after update reload ["Restored your unsaved changes to Welcome to Margin.pdf","Margin was updated to vX.Y.ZWhat’s new",true,"vX.Y.Z"]
 page fits the screen at every width [true,true,true,true,true,true,true]
-more button toggles its menu ["1:true","0:false","1:true","1:true","0:false","1:true"]
+menu button toggles its menu ["1:true","0:false","1:true","1:true","0:false","1:true"]
 pinch zoom [2,true,true,true,true]
 pinch with draw tool [true,true,false]
 zoom menu ["✓Fit width | Fit page | 50% | 75% | 100% | 125% | 150% | 200% | 300% | 400%","200%",true]
@@ -107,7 +107,7 @@ save all images ["a-images.zip","a-p1-1.jpg, a-p2-1.png"]
 repair [true,false,"damaged.pdf",3,"This PDF was damaged (its index points to the wrong place). Margin recovered it; save a repaired copy to open it in other apps.Save repaired copy","damaged-repaired.pdf",true]
 detect form fields ["Found 5 places to fill in on page 4: 4 text fields and 1 checkbox.","Comments:6, Date of birth:6, Full name:6, I agree to the terms:2, Phone:6","0,5,0","form","Detect form fields"]
 save as text ["Welcome to Margin.md","# Welcome to Margin | # A form to fill",27,true,true,"Welcome to Margin.txt",false,27]
-select tool ["select,edittext,highlight","Image",510,"Highlight",0,"nothing","edittext,true","true,false","true,false",5,"1,First box"]
+select tool ["select,edittext,textbox","Image",510,"Highlight",0,"nothing","edittext,true","true,false","true,false",5,"1,First box"]
 after placing ["r:select|Rectangle|false","o:select|Ellipse|false","l:select|Line|false","b:select|Text box|false","d:draw||false","kept on:rect||true|2|1","esc:select||false"]
 text selection ["A PDF editor that runs entirely in your browser","SELECT Selected text Copy Highlight Underline Strikeout 39 characters · Ctrl+C copies · right-click for more","A PDF editor that runs entirely in your browser","Copy | Highlight | Underline | Strikeout",2,"Highlight","A PDF ed|0","true,0"]
 touch text ["true,","Choose","Choose Text (T), then click any line on this page and change it.|true","ภาษา","true,false","true,1,true","editor follows the grip:40,80 old place covered:1",true,"false,true,true","new","80,true"]

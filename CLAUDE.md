@@ -46,6 +46,13 @@ Margin is a browser PDF editor (PDFium-wasm + HarfBuzz, Vite + TypeScript) deliv
   `fontKeyOf` (+ `setFontKeyResolver` in text.ts). Their text is rich text (`FreeTextData.paras`, the same runs as
   blocks): laid out with `layoutRich` and drawn as outlines by `richtext.ts` `renderFreeText`, which also writes
   `/RC`, `/DS` and `/Q` for Acrobat; the editor (`textbox.ts`) is contenteditable (Ctrl+B/I/U).
+- Chrome (v2.61): the top bar's File / Document / Pages / Tools menus (`barMenus` in main.ts; no icon row), zoom in
+  the status bar. The rail shows 14 buttons with names; `TOOL_GROUPS` (Mark up = highlight/underline/strike, Shapes =
+  line/rect/ellipse) are one button each that picks the group's last tool (`groupPick`, localStorage `margin.groups`),
+  switched in the ribbon (`.seg`); app tools and keys are unchanged. Phones (≤860 px): the rail is a bottom bar
+  (Pages, `PHONE_TOOLS`, All tools sheet), ☰ (`#btn-more`) opens a sheet with everything in the menus, the ribbon
+  floats above the bottom bar (`.ribbon.bare` hides it when it has only a hint; the hint shows in `.hint-pill`), and
+  `openMenu` opens every menu as a sheet (`.ctxmenu.sheet`, a scrim, `tiles`). Tests pick commands with `menuPick`.
 - `src/app.ts` — document state, settings, undo history. `src/main.ts` — boot, ribbon, menus, shortcuts.
 - `src/session.ts` — keeps unsaved work (file buffers + undo history) in IndexedDB `margin-session` through a
   refresh or a closed tab; never stores passwords.

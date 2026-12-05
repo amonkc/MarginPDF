@@ -62,45 +62,52 @@ Across the whole table:
 
 ## 2. Everything else
 
-Where to find each feature on a desktop and on a phone. *Rail* is the tool column, *bar* the top bar, *more* its
-⋯ menu, *pages* the pages sidebar, *right-click* / *long press* the menu on a page or thumbnail.
+Where to find each feature on a desktop and on a phone. *Rail* is the tool column on a desktop and the bottom bar
+on a phone, *bar* the top bar, *status* the status bar along the bottom (desktop), *File*, *Document*, *Pages* and
+*Tools* the top bar's menus (desktop), *more* the phone's ☰ sheet, *pages* the pages sidebar, *right-click* /
+*long press* the menu on a page or thumbnail. On a phone every menu opens as a sheet from the bottom of the screen
+(rows a finger can hit, no keyboard shortcuts, scrolls when it is taller than the screen).
+
+The rail groups Highlight, Underline and Strikeout as *Mark up*, and Line & arrow, Rectangle and Ellipse as
+*Shapes*: the group's button picks the one used last, and the tool options switch between them. Their keys
+(H, U, K, L, R, O) still pick each one.
 
 | Feature | Desktop | Phone |
 |---|---|---|
-| Open a PDF or images (images become pages) | bar: Open a PDF or images | bar: Open a PDF or images |
+| Open a PDF or images (images become pages) | File: Open a PDF or images… | more: Open |
 | Save a copy | bar: Save a copy (Ctrl+S) | bar: Save a copy (Ctrl+S) |
-| Print | bar: Print | more: Print… |
+| Print | File: Print… | more: Print… |
 | Undo / redo | bar: Undo, Redo | bar: Undo, Redo |
-| Find | bar: search box | bar: search box |
+| Find | bar: search box | bar: Find in document |
 | Find next / previous | bar: Next match, Previous match | bar: Next match, Previous match (once a search has matches) |
-| Replace | bar: Find and replace | more: Find and replace… |
-| Zoom | bar: Zoom in, Zoom out, Zoom, Fit width | pinch |
-| Pages sidebar | bar: Hide pages | bar: Show pages |
-| Comments panel | bar: Hide comments | bar: Show comments |
+| Replace | bar: Find and replace | more: Find and replace |
+| Zoom | status: Zoom in, Zoom out, Zoom, Fit width | pinch |
+| Pages sidebar | bar: Hide pages | rail: Pages |
+| Comments panel | bar: Hide comments | more: Comments |
 | Bookmarks | pages: Bookmarks | pages: Bookmarks |
-| Every page tool (Select … Crop pages) | rail | rail |
+| Every page tool (Select … Crop pages) | rail | rail: All tools |
 | Insert a blank page | pages: Insert blank page after | pages: Insert blank page after |
-| Insert pages from files | bar: Insert pages from other PDFs or images | more: Insert pages from PDF or images… |
-| Replace pages | more: Replace pages… | more: Replace pages… |
+| Insert pages from files | Pages: Insert pages from PDF or images… | more: Insert pages from PDF or images… |
+| Replace pages | Pages: Replace pages… | more: Replace pages… |
 | Copy and paste pages | pages: Copy selected pages, Paste copied pages | pages: Copy selected pages, Paste copied pages |
-| Extract or split pages | pages: Extract or split pages | pages: Extract or split pages |
+| Extract or split pages | Pages: Extract or split pages… | pages: Extract or split pages |
 | Rotate or delete a page | pages: Rotate left, Rotate right, Delete | pages: Rotate left, Rotate right, Delete |
 | Reorder pages | pages: drag a thumbnail | pages: drag a thumbnail |
-| Scan with the camera | more: Scan with camera… | more: Scan with camera… |
-| Recognise text (OCR) | more: Recognise text (OCR)… | more: Recognise text (OCR)… |
-| Compare with another PDF | more: Compare with another PDF… | more: Compare with another PDF… |
-| Detect form fields | more: Detect form fields… | more: Detect form fields… |
-| Export pages as images | more: Export pages as images… | more: Export pages as images… |
-| Save all images | more: Save all images… | more: Save all images… |
-| Save as Markdown or text | more: Save as Markdown or text… | more: Save as Markdown or text… |
-| Save a repaired copy | more: Save a repaired copy | more: Save a repaired copy |
-| Compress | more: Compress… | more: Compress… |
-| Check spelling | more: Check spelling… | more: Check spelling… |
-| Password protection | bar: Password protection | more: Password protection… |
-| Watermark and background | bar: Watermark and background | more: Watermark & background… |
-| Header and footer | bar: Header and footer | more: Header & footer… |
-| Flatten | bar: Flatten | more: Flatten… |
-| What's new and open-source licences | bar: What's new | more: What’s new and licences… |
-| Source code | more: Source code on GitHub | more: Source code on GitHub |
+| Scan with the camera | Tools: Scan with camera… | more: Scan |
+| Recognise text (OCR) | Tools: Recognise text (OCR)… | more: Recognise text (OCR)… |
+| Compare with another PDF | Tools: Compare with another PDF… | more: Compare with another PDF… |
+| Detect form fields | Tools: Detect form fields… | more: Detect form fields… |
+| Export pages as images | File: Export pages as images… | more: Export pages as images… |
+| Save all images | File: Save all images… | more: Save all images… |
+| Save as Markdown or text | File: Save as Markdown or text… | more: Save as Markdown or text… |
+| Save a repaired copy | File: Save a repaired copy | more: Save a repaired copy |
+| Compress | File: Compress… | more: Compress… |
+| Check spelling | Document: Check spelling… | more: Check spelling… |
+| Password protection | Document: Password protection… | more: Password protection… |
+| Watermark and background | Document: Watermark and background… | more: Watermark and background… |
+| Header and footer | Document: Header and footer… | more: Header and footer… |
+| Flatten | Document: Flatten… | more: Flatten… |
+| What's new and open-source licences | status: What's new | more: What’s new and licences… |
+| Source code | status: Source code on GitHub | more: Source code on GitHub |
 | Keep unsaved work through a refresh | automatic | automatic |
 | Notice a new version | automatic | automatic |

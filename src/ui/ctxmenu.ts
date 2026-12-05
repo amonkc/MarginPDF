@@ -13,10 +13,13 @@ export type MenuSwatch = {
   value?: string;
   on?: boolean;
 };
-/** A context-menu entry: separator, heading, swatch row or command. */
+/** A big button in a grid at the top of a menu (the phone's sheets): an icon over its label. */
+export type MenuTile = { label: string; icon: string; run: () => void; on?: boolean; /** the tool it picks (data-tool) */ tool?: string };
+/** A context-menu entry: separator, heading, swatch row, grid of tiles or command. */
 export type MenuItem =
   | "sep"
   | { heading: string }
+  | { tiles: MenuTile[]; label?: string }
   | { swatches: MenuSwatch[]; label: string; disabled?: boolean; pick: (index: number, custom?: number[]) => void }
   | { label: string; run: () => void; shortcut?: string; danger?: boolean; disabled?: boolean; /** shows a check mark */ checked?: boolean; /** an icon before the label (ICONS name) */ icon?: string };
 
@@ -28,21 +31,40 @@ const closeMenu = (): void => current?.close();
 /** Whether a context menu is open. */
 const menuOpen = (): boolean => !!current;
 
+/** Where menus open as a sheet from the bottom of the screen instead of at the pointer (phones). */
+const SHEETS = matchMedia("(max-width: 860px)");
+
 /**
- * Opens a context menu at client position (x, y), clamped to the window. Arrow keys / Home / End / Tab move
+ * Opens a context menu at client position (x, y), clamped to the window; on a phone (or with `sheet`) it opens as a
+ * sheet along the bottom of the screen instead, with `title` at its top. Arrow keys / Home / End / Tab move
  * focus, Escape, an outside click, blur, resize or scrolling (after 300 ms) close it; on close focus returns
  * to `returnFocus`.
  */
-function openMenu(clientX: number, clientY: number, items: MenuItem[], returnFocus?: HTMLElement | null): void {
+function openMenu(clientX: number, clientY: number, items: MenuItem[], returnFocus?: HTMLElement | null, options: { sheet?: boolean; title?: string } = {}): void {
   closeMenu();
+  const sheet = !!options.sheet || SHEETS.matches;
   const focusables: HTMLButtonElement[] = [];
-  const menu = h("div", { class: "ctxmenu", role: "menu", tabindex: "-1" }, ...items.map((item) => {
+  // A click counts only if its press began on the menu (or came from a key): lifting the finger of the long press
+  // that opened a menu must not pick the entry that appeared under it.
+  let pressed = false;
+  const picked = (e: MouseEvent) => !e.detail || pressed;
+  const menu = h("div", { class: "ctxmenu" + (sheet ? " sheet" : ""), role: "menu", tabindex: "-1", "aria-label": options.title || null }, sheet ? h("div", { class: "sheet-grip", "aria-hidden": "true" }) : null, sheet && options.title ? h("div", { class: "sheet-title", text: options.title }) : null, ...items.map((item) => {
     if (item === "sep") return h("div", { class: "ctx-sep", role: "separator" });
     if ("heading" in item) return h("div", { class: "ctx-head", text: item.heading });
+    if ("tiles" in item) return h("div", { class: "ctx-tiles", role: "group", "aria-label": item.label || null }, ...item.tiles.map((tile) => {
+      const button = h("button", { class: "ctx-tile" + (tile.on ? " on" : ""), type: "button", role: "menuitem", tabindex: "-1", "data-tool": tile.tool || null, "aria-current": tile.on ? "true" : null }, h("span", { class: "ctx-tile-ic" }, icon(tile.icon)), h("span", { class: "ctx-label", text: tile.label }));
+      button.addEventListener("click", (e) => {
+        if (!picked(e)) return;
+        close();
+        tile.run();
+      });
+      focusables.push(button);
+      return button;
+    }));
     if ("swatches" in item) return h("div", { class: "ctx-swatches", role: "group", "aria-label": item.label }, h("span", { class: "ctx-label", text: item.label }), h("span", { class: "ctx-sw" }, ...item.swatches.map((swatch: MenuSwatch, index: number) => {
       const chip = h("button", { class: "sw" + (swatch.text != null ? " chip" : "") + (swatch.css === "none" ? " none" : "") + (swatch.custom ? " custom" : "") + (swatch.on ? " on" : ""), type: "button", role: "menuitemradio", "aria-checked": String(swatch.on), "aria-label": swatch.label, title: swatch.label, disabled: !!item.disabled, tabindex: "-1", text: swatch.text, style: swatch.css && swatch.css !== "none" ? { background: swatch.css } : {} });
-      chip.addEventListener("click", () => {
-        if (item.disabled) return;
+      chip.addEventListener("click", (e) => {
+        if (item.disabled || !picked(e)) return;
         if (!swatch.custom) {
           close();
           return item.pick(index);
@@ -69,8 +91,8 @@ function openMenu(clientX: number, clientY: number, items: MenuItem[], returnFoc
     })));
     const checkable = item.checked != null;
     const button = h("button", { class: "ctx-item" + (item.danger ? " danger" : "") + (checkable ? " checkable" : ""), type: "button", role: checkable ? "menuitemradio" : "menuitem", "aria-checked": checkable ? String(item.checked) : null, disabled: !!item.disabled, tabindex: "-1" }, item.icon ? icon(item.icon) : null, h("span", { class: "ctx-label", text: item.label }), item.shortcut ? h("span", { class: "ctx-key", text: item.shortcut }) : null);
-    button.addEventListener("click", () => {
-      if (!item.disabled) {
+    button.addEventListener("click", (e) => {
+      if (!item.disabled && picked(e)) {
         close();
         item.run();
       }
@@ -81,10 +103,16 @@ function openMenu(clientX: number, clientY: number, items: MenuItem[], returnFoc
     focusables.push(button);
     return button;
   }));
+  // a sheet dims the page behind it; a tap there only closes the sheet
+  const scrim = sheet ? h("div", { class: "sheet-scrim", "aria-hidden": "true" }) : null;
+  if (scrim) document.body.append(scrim);
   document.body.append(menu);
-  const rect = menu.getBoundingClientRect(), winW = innerWidth, winH = innerHeight;
-  menu.style.left = Math.max(4, Math.min(clientX, winW - rect.width - 4)) + "px";
-  menu.style.top = Math.max(4, clientY + rect.height > winH - 4 ? clientY - rect.height : clientY) + "px";
+  if (!sheet) {
+    // at the pointer, inside the window; a menu taller than the window scrolls (CSS max-height)
+    const rect = menu.getBoundingClientRect(), winW = innerWidth, winH = innerHeight;
+    menu.style.left = Math.max(4, Math.min(clientX, winW - rect.width - 4)) + "px";
+    menu.style.top = Math.max(4, clientY + rect.height > winH - 4 ? Math.max(4, clientY - rect.height) : clientY) + "px";
+  }
   const enabled = () => focusables.filter((el) => !el.disabled);
   const moveFocus = (step: number) => {
     const list = enabled();
@@ -123,11 +151,13 @@ function openMenu(clientX: number, clientY: number, items: MenuItem[], returnFoc
   toggle?.setAttribute("aria-expanded", "true");
   const onOutsideDown = (e: PointerEvent) => {
     if (menu.contains(e.target as Node)) return;
-    if (toggle?.contains(e.target as Node)) {
+    // a press on a sheet's dimmed backdrop only closes it, whatever is under the backdrop
+    const onScrim = !!scrim && e.target === scrim;
+    if (onScrim || toggle?.contains(e.target as Node)) {
       // only the click of this same press (the next click, if it comes soon)
       const swallow = (ev: MouseEvent) => {
         stop();
-        if (toggle.contains(ev.target as Node)) {
+        if (onScrim || toggle!.contains(ev.target as Node)) {
           ev.stopImmediatePropagation();
           ev.preventDefault();
         }
@@ -148,8 +178,12 @@ function openMenu(clientX: number, clientY: number, items: MenuItem[], returnFoc
     if (performance.now() - openedAt > 300 && !menu.contains(e.target as Node)) close();
   };
   menu.addEventListener("keydown", onKey);
+  menu.addEventListener("pointerdown", () => (pressed = true));
   menu.addEventListener("contextmenu", (e) => e.preventDefault());
   setTimeout(() => {
+    // closed before this ran (a key pressed at once, a busy page): adding the listeners now would leave them for good,
+    // and the stale toggle listener would swallow the next press on the menu's button
+    if (current?.el !== menu) return;
     document.addEventListener("pointerdown", onOutsideDown, true);
     addEventListener("blur", onBlurOrResize);
     addEventListener("resize", onBlurOrResize);
@@ -159,6 +193,7 @@ function openMenu(clientX: number, clientY: number, items: MenuItem[], returnFoc
     if (current?.el === menu) {
       current = null;
       menu.remove();
+      scrim?.remove();
       document.removeEventListener("pointerdown", onOutsideDown, true);
       removeEventListener("blur", onBlurOrResize);
       removeEventListener("resize", onBlurOrResize);
@@ -168,7 +203,8 @@ function openMenu(clientX: number, clientY: number, items: MenuItem[], returnFoc
     }
   }
   current = { el: menu, close };
-  (enabled()[0] || menu).focus({ preventScroll: true });
+  // a sheet is for fingers: no row starts out highlighted (the arrow keys still start at the first)
+  (sheet ? menu : enabled()[0] || menu).focus({ preventScroll: true });
 }
 
-export { menuOpen, openMenu };
+export { closeMenu, menuOpen, openMenu };

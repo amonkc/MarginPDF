@@ -16,7 +16,7 @@ import { Arrange } from "./ui/arrange";
 import { Bookmarks } from "./ui/bookmarks";
 import { compressDialog } from "./ui/compress";
 import { Crop } from "./ui/crop";
-import { menuOpen, openMenu } from "./ui/ctxmenu";
+import { closeMenu, menuOpen, openMenu } from "./ui/ctxmenu";
 import { fingerPress, isFinger } from "./ui/gesture";
 import { sameColor, toast, rgbCss, icon, $, PALETTES, modal, $$, h } from "./ui/dom";
 import { exportImagesDialog } from "./ui/exportimg";
@@ -172,6 +172,12 @@ async function main(): Promise<void> {
     app.selectedPages.size > 1 ? [...app.selectedPages].sort((a, b) => a - b) : null;
   const thumbs = new Thumbs($("#thumbs"), app);
   const commentsPanel = new CommentsPanel($("#comments"), app);
+  /** How many comments the document has (the ☰ sheet and the comments button show it). */
+  let commentTotal = 0;
+  commentsPanel.onCount = (count) => {
+    commentTotal = count;
+    $("#comment-count").textContent = count ? String(count) : "";
+  };
   // debugging/test hook: the main objects, reachable from the console and the e2e tests
   (window as unknown as { __margin: unknown }).__margin = { app, viewer, ix: interact, arrange, Growable: Growable, splitByCoverage, writeRichText, replaceObjectText, layoutRich };
   const bookmarks = new Bookmarks(app, viewer);
@@ -236,37 +242,124 @@ async function main(): Promise<void> {
   const rail = $("#rail");
   /** Tools that switch to Select after placing one thing, unless kept on. */
   const PLACES_ONCE = new Set(["textbox", "line", "rect", "ellipse", "note", "image", "stamp", "sign"]);
+  /** Rail buttons that stand for several tools: the one used last (the tool options switch between them). */
+  const TOOL_GROUPS: Record<string, { label: string; tools: string[] }> = {
+    markup: { label: "Mark up", tools: ["highlight", "underline", "strike"] },
+    shapes: { label: "Shapes", tools: ["line", "rect", "ellipse"] },
+  };
+  const groupOf = (tool: string) => Object.keys(TOOL_GROUPS).find((key) => TOOL_GROUPS[key].tools.includes(tool));
+  /** The tool each group's button picks, remembered on this device. */
+  const groupPick: Record<string, string> = { markup: "highlight", shapes: "rect" };
+  try {
+    const saved = JSON.parse(localStorage.getItem("margin.groups") || "{}");
+    for (const key of Object.keys(groupPick)) if (TOOL_GROUPS[key].tools.includes(saved[key])) groupPick[key] = saved[key];
+  } catch {}
+  /** A grouped tool's name in the switch between them. */
+  const SEG_NAMES: Record<string, string> = { highlight: "Highlight", underline: "Underline", strike: "Strikeout", line: "Line", rect: "Rectangle", ellipse: "Ellipse" };
+  /** The short name under each tool's icon. */
+  const SHORT_NAMES: Record<string, string> = { textbox: "Text box", sign: "Sign", form: "Form", crop: "Crop" };
+  const shortName = (tool: string) => SHORT_NAMES[tool] || TOOL_INFO[tool].label;
+  /** The tools on a phone's bottom bar (the rest are under All tools). */
+  const PHONE_TOOLS = new Set(["select", "edittext", "markup", "draw"]);
+  /** A rail button's label, tooltip and icon for the tool it picks now. */
+  const dressToolButton = (button: HTMLElement, tool: string) => {
+    const group = button.dataset.group, info = TOOL_INFO[tool];
+    const keys = group ? TOOL_GROUPS[group].tools.map((t) => TOOL_INFO[t].key).join(" ") : info.key;
+    button.dataset.tool = tool;
+    button.setAttribute("aria-label", group ? `${TOOL_GROUPS[group].label}: ${info.label} (${keys})` : `${info.label} (${info.key})`);
+    button.title = group
+      ? `${TOOL_GROUPS[group].label}: ${TOOL_GROUPS[group].tools.map((t) => `${TOOL_INFO[t].label} ${TOOL_INFO[t].key}`).join(", ")}${PLACES_ONCE.has(tool) ? "\nDouble-click to keep it on" : ""}`
+      : `${info.label}  ${info.key}${PLACES_ONCE.has(tool) ? "\nDouble-click to keep it on" : ""}`;
+    button.querySelector(".ic")?.replaceWith(icon(info.icon));
+  };
   [
-    ["select", "edittext"],
-    ["highlight", "underline", "strike"],
-    ["textbox", "draw", "line", "rect", "ellipse", "note"],
-    ["image", "stamp", "sign", "link"],
-    ["form", "redact", "crop"],
+    ["select", "edittext", "textbox", "note"],
+    ["markup", "draw", "shapes"],
+    ["image", "stamp", "sign", "link", "form"],
+    ["redact", "crop"],
   ].forEach((group, groupIndex) => {
     if (groupIndex) {
       rail.append(h("div", { class: "rail-sep", role: "separator" }));
     }
-    for (const tool of group) {
-      const info = TOOL_INFO[tool];
-      rail.append(
-        h(
-          "button",
-          {
-            class: "tool",
-            type: "button",
-            "data-tool": tool,
-            "aria-label": `${info.label} (${info.key})`,
-            title: `${info.label}  ${info.key}${PLACES_ONCE.has(tool) ? "\nDouble-click to keep it on" : ""}`,
-            onclick: () => app.setTool(tool),
-            // Double-click keeps a tool on after placing something (otherwise it switches to Select).
-            ondblclick: () => PLACES_ONCE.has(tool) && app.setTool(tool, true),
-          },
-          icon(info.icon),
-          h("span", { class: "tool-label", text: info.label }),
-        ),
+    for (const entry of group) {
+      const isGroup = entry in TOOL_GROUPS;
+      const button = h(
+        "button",
+        {
+          class: "tool" + (PHONE_TOOLS.has(entry) ? " on-phone" : ""),
+          type: "button",
+          "data-group": isGroup ? entry : null,
+          onclick: () => app.setTool(button.dataset.tool!),
+          // Double-click keeps a tool on after placing something (otherwise it switches to Select).
+          ondblclick: () => PLACES_ONCE.has(button.dataset.tool!) && app.setTool(button.dataset.tool!, true),
+        },
+        icon("select"),
+        h("span", { class: "tool-label", text: isGroup ? TOOL_GROUPS[entry].label : shortName(entry) }),
       );
+      dressToolButton(button, isGroup ? groupPick[entry] : entry);
+      rail.append(button);
     }
   });
+  // On a phone the bottom bar also has the pages sidebar and every other tool (a sheet).
+  const railAll = h(
+    "button",
+    { class: "rail-extra rail-all", type: "button", "aria-haspopup": "menu", "aria-label": "All tools", onclick: () => openToolSheet() },
+    icon("alltools"),
+    h("span", { class: "tool-label", text: "All tools" }),
+  );
+  rail.prepend(
+    h(
+      "button",
+      { class: "rail-extra rail-pages", type: "button", "aria-label": "Pages", onclick: () => togglePanel("pages") },
+      icon("pages"),
+      h("span", { class: "tool-label", text: "Pages" }),
+    ),
+  );
+  rail.append(railAll);
+  /** The sheet of every tool, in groups (a phone's All tools). */
+  const openToolSheet = () => {
+    const tile = (tool: string) => ({ label: shortName(tool), icon: TOOL_INFO[tool].icon, tool, on: app.tool === tool, run: () => app.setTool(tool) });
+    openMenu(
+      0,
+      0,
+      [
+        { heading: "Edit" },
+        { tiles: ["select", "edittext", "textbox", "note"].map(tile), label: "Edit" },
+        { heading: "Mark up and draw" },
+        { tiles: ["highlight", "underline", "strike", "draw", "line", "rect", "ellipse"].map(tile), label: "Mark up and draw" },
+        { heading: "Insert" },
+        { tiles: ["image", "sign", "stamp", "link", "form"].map(tile), label: "Insert" },
+        { heading: "Page" },
+        { tiles: ["redact", "crop"].map(tile), label: "Page" },
+      ],
+      railAll,
+      { sheet: true, title: "Tools" },
+    );
+  };
+  /** Marks the current tool on the rail; a group's button turns into the group's tool in use. */
+  const markRail = (tool: string) => {
+    const group = groupOf(tool);
+    if (group && groupPick[group] !== tool) {
+      groupPick[group] = tool;
+      try {
+        localStorage.setItem("margin.groups", JSON.stringify(groupPick));
+      } catch {}
+    }
+    $$<HTMLElement>("#rail .tool").forEach((button) => {
+      if (button.dataset.group && button.dataset.group === group && button.dataset.tool !== tool) dressToolButton(button, tool);
+      const on = button.dataset.tool === tool;
+      button.classList.toggle("on", on);
+      button.classList.toggle("locked", on && app.toolLocked);
+      button.setAttribute("aria-pressed", String(on));
+    });
+    // on a phone, a tool that isn't on the bottom bar shows in the All tools button
+    const shown = PHONE_TOOLS.has(group || tool);
+    railAll.classList.toggle("on", !shown);
+    railAll.querySelector(".ic")?.replaceWith(icon(shown ? "alltools" : TOOL_INFO[tool].icon));
+    railAll.querySelector(".tool-label")!.textContent = shown ? "All tools" : shortName(tool);
+    railAll.setAttribute("aria-label", shown ? "All tools" : `All tools (now ${TOOL_INFO[tool].label})`);
+  };
+  markRail(app.tool);
   rail.addEventListener("pointerover", (event) => {
     const button = (event.target as HTMLElement).closest<HTMLElement>(".tool");
     if (!button) return;
@@ -916,7 +1009,34 @@ async function main(): Promise<void> {
     const tool = app.tool;
     const settings = app.settings;
     const info = TOOL_INFO[tool];
-    const items: Node[] = [h("span", { class: "rtool", text: info.label })];
+    const group = textBoxes.open ? undefined : groupOf(tool);
+    const items: Node[] = [h("span", { class: "rtool", text: group ? TOOL_GROUPS[group].label : info.label })];
+    if (group) {
+      // a grouped tool (Mark up, Shapes): which of the group's tools
+      items.push(
+        h(
+          "div",
+          { class: "seg", role: "radiogroup", "aria-label": TOOL_GROUPS[group].label },
+          ...TOOL_GROUPS[group].tools.map((member) =>
+            h(
+              "button",
+              {
+                class: "seg-btn" + (member === tool ? " on" : ""),
+                type: "button",
+                role: "radio",
+                "aria-checked": String(member === tool),
+                "data-tool": member,
+                title: `${TOOL_INFO[member].label} (${TOOL_INFO[member].key})`,
+                onclick: () => app.setTool(member),
+              },
+              icon(TOOL_INFO[member].icon),
+              h("span", { text: SEG_NAMES[member] }),
+              h("kbd", { text: TOOL_INFO[member].key }),
+            ),
+          ),
+        ),
+      );
+    }
     if (textBoxes.open) {
       // A text box being edited (with any tool): its style, and bold etc. for the selected words.
       const open = textBoxes.open, st = open.style();
@@ -1699,7 +1819,23 @@ async function main(): Promise<void> {
       items.push(h("span", { class: "hint", text: info.hint }));
     }
     ribbon.replaceChildren(...items);
+    // On a phone the options float above the bottom bar (only when there are some) and the hint shows for a moment.
+    const isPart = (node: Node, name: string) => node instanceof HTMLElement && node.classList.contains(name);
+    ribbon.classList.toggle("bare", items.every((node) => isPart(node, "rtool") || isPart(node, "hint")));
+    showHintPill(items.filter((node) => isPart(node, "hint")).map((node) => node.textContent).join(" "));
   }
+  const hintPill = h("div", { class: "hint-pill", role: "status", hidden: true });
+  document.body.append(hintPill);
+  let hintShown = "", hintTimer = 0;
+  /** A phone shows a tool's hint for a few seconds when it changes (there's no room to keep it on screen). */
+  const showHintPill = (text: string) => {
+    if (text === hintShown) return;
+    hintShown = text;
+    clearTimeout(hintTimer);
+    hintPill.textContent = text;
+    hintPill.hidden = !text;
+    hintTimer = window.setTimeout(() => (hintPill.hidden = true), 4500);
+  };
   const isPdfFile = (file: File) => /pdf$/i.test(file.type) || /\.pdf$/i.test(file.name);
   const openFileInput = h("input", { type: "file", accept: "application/pdf,.pdf," + IMAGE_ACCEPT, multiple: true, hidden: true, id: "file-open" });
   const insertFileInput = h("input", {
@@ -1744,8 +1880,6 @@ async function main(): Promise<void> {
     }
   });
   document.body.append(openFileInput, insertFileInput, replaceFileInput);
-  $("#btn-open").addEventListener("click", () => openFileInput.click());
-  $("#btn-merge").addEventListener("click", () => insertFileInput.click());
   /** The third-party notices shipped with Margin (public/licenses/), in a window. */
   async function showLicences(): Promise<void> {
     let text: string;
@@ -1792,10 +1926,15 @@ async function main(): Promise<void> {
     showWhatsNew: () => void showWhatsNew(),
   });
   $("#btn-version").addEventListener("click", () => (updates.available ? updates.offer() : showWhatsNew()));
-  $("#btn-flatten").addEventListener("click", async () => {
+  /** Finishes any text being edited before a dialog or a command that reads the document. */
+  const finishEditing = () => {
     if (interact.editor) {
       interact.commitEditor();
     }
+  };
+  /** Flatten: draws comments, markup and form fields into the page, after asking which. */
+  const flattenCmd = async () => {
+    finishEditing();
     const counts = app.doc.flattenCounts();
     if (!counts.annots && !counts.fields)
       return toast("Nothing to flatten: this document has no comments, markup or form fields", "warn", 4e3);
@@ -1852,7 +1991,7 @@ async function main(): Promise<void> {
       result.failed ? "warn" : "ok",
       4500,
     );
-  });
+  };
   const spelling = new Spelling(app, viewer);
   /** Opens the "Export pages as images" dialog (finishing any text edit first). */
   const openExportImages = () => {
@@ -1861,84 +2000,133 @@ async function main(): Promise<void> {
     }
     exportImagesDialog(app, saveFile);
   };
+  const compressCmd = () => {
+    finishEditing();
+    compressDialog(app, FULL_SAVE_MAX);
+  };
+  const spellingCmd = () => {
+    finishEditing();
+    spelling.open();
+  };
+  /** The top bar's menus (desktop): what each holds. */
+  const barMenus: Record<string, () => MenuItem[]> = {
+    File: () => [
+      { label: "Open a PDF or images…", shortcut: "Ctrl+O", run: () => openFileInput.click() },
+      { label: "Save a copy", shortcut: "Ctrl+S", run: () => saveCurrent() },
+      "sep",
+      { label: "Print…", shortcut: "Ctrl+P", run: printCmd },
+      { label: "Export pages as images…", run: openExportImages },
+      { label: "Save all images…", run: () => void saveAllImages() },
+      { label: "Save as Markdown or text…", run: () => void saveAsText(app, saveFile) },
+      "sep",
+      { label: "Compress…", run: compressCmd },
+      { label: "Save a repaired copy", run: () => void saveRepairedCopy() },
+    ],
+    Document: () => [
+      { label: "Find and replace…", shortcut: "Ctrl+H", run: () => openSearch(true) },
+      { label: "Check spelling…", shortcut: "F7", run: spellingCmd },
+      "sep",
+      { label: "Password protection…", run: protectCmd },
+      { label: "Watermark and background…", run: watermarkCmd },
+      { label: "Header and footer…", run: headerFooterCmd },
+      { label: "Flatten…", run: () => void flattenCmd() },
+    ],
+    Pages: () => [
+      { label: "Insert blank page after", run: () => void pageAction("insert") },
+      { label: "Insert pages from PDF or images…", run: () => void pageAction("merge") },
+      { label: "Replace pages…", run: () => replaceFileInput.click() },
+      { label: "Extract or split pages…", run: () => void pageAction("extract") },
+      "sep",
+      { label: "Rotate left", run: () => void pageAction("rotl") },
+      { label: "Rotate right", run: () => void pageAction("rotr") },
+      { label: "Copy pages", run: () => void pageAction("copy") },
+      { label: "Paste pages after", run: () => void pageAction("paste") },
+      "sep",
+      { label: "Delete pages…", danger: true, run: () => void pageAction("delete") },
+    ],
+    Tools: () => [
+      { label: "Scan with camera…", run: () => void scanPages() },
+      { label: "Recognise text (OCR)…", disabled: app.limits.locked, run: () => void runOcr() },
+      { label: "Detect form fields…", disabled: app.limits.locked, run: () => void detectFormFields() },
+      { label: "Compare with another PDF…", run: () => compareFileInput.click() },
+    ],
+  };
+  for (const button of $$<HTMLElement>(".menubtn")) {
+    button.addEventListener("click", () => {
+      const rect = button.getBoundingClientRect();
+      openMenu(rect.left, rect.bottom + 6, barMenus[button.dataset.menu!](), button);
+    });
+  }
+  // Left and right move between the bar's menus while one is open.
+  document.addEventListener("keydown", (event) => {
+    if (!menuOpen() || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return;
+    const open = $$<HTMLElement>(".menubtn").find((b) => b.getAttribute("aria-expanded") === "true");
+    if (!open || (document.activeElement as HTMLElement | null)?.classList.contains("sw")) return;
+    const all = $$<HTMLElement>(".menubtn"), next = all[(all.indexOf(open) + (event.key === "ArrowRight" ? 1 : all.length - 1)) % all.length];
+    event.preventDefault();
+    closeMenu();
+    next.click();
+  }, true);
+  /** The phone's ☰ sheet: the file, quick actions, then everything the desktop's menus hold. */
   $("#btn-more").addEventListener("click", () => {
-    const rect = $("#btn-more").getBoundingClientRect();
-    const clickById = (id: string) => () => $("#" + id).click();
+    const comments = commentTotal;
     openMenu(
-      rect.right - 240,
-      rect.bottom + 6,
+      0,
+      0,
       [
-        { label: "Find and replace…", shortcut: "Ctrl+H", run: () => toggleReplacePanel(true) },
-        "sep",
-        { label: "Scan with camera…", run: () => void scanPages() },
+        { tiles: [
+          { label: "Open", icon: "open", run: () => openFileInput.click() },
+          { label: comments ? `Comments ${comments}` : "Comments", icon: "comments", run: () => setPanel("comments", true) },
+          { label: "Find and replace", icon: "replace", run: () => openSearch(true) },
+          { label: "Scan", icon: "camera", run: () => void scanPages() },
+        ] },
+        { heading: "Document" },
+        { label: "Password protection…", run: protectCmd },
+        { label: "Watermark and background…", run: watermarkCmd },
+        { label: "Header and footer…", run: headerFooterCmd },
+        { label: "Flatten…", run: () => void flattenCmd() },
+        { heading: "Pages" },
+        { label: "Insert pages from PDF or images…", run: () => void pageAction("merge") },
+        { label: "Replace pages…", run: () => replaceFileInput.click() },
+        { label: "Extract or split pages…", run: () => void pageAction("extract") },
+        { heading: "Recognise and check" },
         { label: "Recognise text (OCR)…", disabled: app.limits.locked, run: () => void runOcr() },
-        { label: "Compare with another PDF…", run: () => compareFileInput.click() },
         { label: "Detect form fields…", disabled: app.limits.locked, run: () => void detectFormFields() },
-        { label: "Print…", shortcut: "Ctrl+P", run: clickById("btn-print") },
+        { label: "Compare with another PDF…", run: () => compareFileInput.click() },
+        { label: "Check spelling…", run: spellingCmd },
+        { heading: "Print and save" },
+        { label: "Print…", run: printCmd },
         { label: "Export pages as images…", run: openExportImages },
         { label: "Save all images…", run: () => void saveAllImages() },
         { label: "Save as Markdown or text…", run: () => void saveAsText(app, saveFile) },
+        { label: "Compress…", run: compressCmd },
         { label: "Save a repaired copy", run: () => void saveRepairedCopy() },
-        {
-          label: "Compress…",
-          run: () => {
-            if (interact.editor) {
-              interact.commitEditor();
-            }
-            compressDialog(app, FULL_SAVE_MAX);
-          },
-        },
-        {
-          label: "Check spelling…",
-          shortcut: "F7",
-          run: () => {
-            if (interact.editor) {
-              interact.commitEditor();
-            }
-            spelling.open();
-          },
-        },
-        "sep",
-        { label: "Password protection…", run: clickById("btn-protect") },
-        { label: "Watermark & background…", run: clickById("btn-wm") },
-        { label: "Header & footer…", run: clickById("btn-hf") },
-        { label: "Flatten…", run: clickById("btn-flatten") },
-        "sep",
-        { label: "Insert pages from PDF or images…", run: () => insertFileInput.click() },
-        { label: "Replace pages…", run: () => replaceFileInput.click() },
-        { label: "Extract or split pages…", run: () => pageAction("extract") },
-        "sep",
+        { heading: "About" },
         { label: "What’s new and licences…", run: () => void showWhatsNew() },
         { label: "Source code on GitHub", icon: "github", run: () => void window.open(REPO_URL, "_blank", "noopener") },
       ],
       $<HTMLElement>("#btn-more"),
+      { sheet: true, title: app.fileName || "Margin" },
     );
   });
-  $("#btn-print").addEventListener("click", () => {
-    if (interact.editor) {
-      interact.commitEditor();
-    }
+  $("#lock-state").addEventListener("click", () => protectCmd());
+  const printCmd = () => {
+    finishEditing();
     printDialog(app);
-  });
-  $("#btn-protect").addEventListener("click", () => {
-    if (interact.editor) {
-      interact.commitEditor();
-    }
+  };
+  const protectCmd = () => {
+    finishEditing();
     protectDialog(app);
-  });
-  $("#btn-wm").addEventListener("click", () => {
-    if (interact.editor) {
-      interact.commitEditor();
-    }
+  };
+  const watermarkCmd = () => {
+    finishEditing();
     watermarkDialog(app, { ...DEFAULT_WATERMARK, ...(app.settings.wm || {}) }, (wm) => {
       app.settings.wm = wm;
       app.saveSettings();
     });
-  });
-  $("#btn-hf").addEventListener("click", () => {
-    if (interact.editor) {
-      interact.commitEditor();
-    }
+  };
+  const headerFooterCmd = () => {
+    finishEditing();
     headerFooterDialog(
       app,
       { ...app.settings.hf, images: app.settings.hf.images || {}, imageHeight: app.settings.hf.imageHeight || 24 },
@@ -1947,7 +2135,7 @@ async function main(): Promise<void> {
         app.saveSettings();
       },
     );
-  });
+  };
   openFileInput.addEventListener("change", () => {
     const files = [...(openFileInput.files || [])];
     openFileInput.value = "";
@@ -2013,6 +2201,7 @@ async function main(): Promise<void> {
   const refreshPanelButton = (name: PanelName) => {
     const panel = PANELS[name], open = panelOpen(name), button = $(panel.button);
     button.setAttribute("aria-pressed", String(open));
+    if (name === "pages") $(".rail-pages").setAttribute("aria-pressed", String(open));
     button.setAttribute("aria-label", (open ? "Hide " : "Show ") + panel.name);
     button.title = `${open ? "Hide" : "Show"} ${panel.name} (${panel.key})`;
   };
@@ -2037,6 +2226,9 @@ async function main(): Promise<void> {
     PANELS[name].docked.addEventListener("change", () => refreshPanelButton(name));
     refreshPanelButton(name);
   }
+  // where a panel slides over the page (phones; comments on tablets too) it has its own close button
+  $("#thumbs .side-tabs").append(h("button", { class: "iconbtn small panel-close", type: "button", "aria-label": "Close pages", onclick: () => setPanel("pages", false) }, icon("close")));
+  $("#comments .panel-head").append(h("button", { class: "iconbtn small panel-close", type: "button", "aria-label": "Close comments", onclick: () => setPanel("comments", false) }, icon("close")));
   const searchInput = $<HTMLInputElement>("#search-input");
   let searchHits: SearchHit[] = [];
   let hitIndex = -1;
@@ -2072,14 +2264,27 @@ async function main(): Promise<void> {
         showHit();
       }
     }
-    if (event.key === "Escape") {
-      searchInput.value = "";
-      searchHits = [];
-      hitIndex = -1;
-      showHit();
-      searchInput.blur();
-    }
+    if (event.key === "Escape") closeSearch();
   });
+  /** Clears the search; on a phone the bar goes back from the search field to its buttons. */
+  const closeSearch = () => {
+    searchInput.value = "";
+    searchHits = [];
+    hitIndex = -1;
+    showHit();
+    searchInput.blur();
+    document.body.classList.remove("searching");
+    toggleReplacePanel(false);
+  };
+  /** Puts the caret in the search field (on a phone the bar turns into it), with Replace too if asked. */
+  const openSearch = (replace = false) => {
+    document.body.classList.add("searching");
+    searchInput.focus();
+    searchInput.select();
+    if (replace) toggleReplacePanel(true);
+  };
+  $("#btn-find").addEventListener("click", () => openSearch());
+  $("#search-close").addEventListener("click", closeSearch);
   $("#search-next").addEventListener("click", () => {
     if (!searchHits.length) return runSearch();
     hitIndex = (hitIndex + 1) % searchHits.length;
@@ -2185,16 +2390,19 @@ async function main(): Promise<void> {
     undoBtn.title = app.canUndo ? `Undo ${app.undoLabel}` : "Nothing to undo";
     redoBtn.title = app.canRedo ? `Redo ${app.redoLabel}` : "Nothing to redo";
     $("#page-count").textContent = String(app.doc.pageCount);
-    $("#page-indicator").textContent = `${app.currentPage + 1} / ${app.doc.pageCount}`;
+    showPageNumber(app.currentPage);
     const security = app.doc.security();
-    const protectBtn = $("#btn-protect");
-    protectBtn.classList.toggle("on", security.encrypted);
-    protectBtn.classList.toggle("limited", app.limits.locked);
-    protectBtn.title = security.encrypted
-      ? app.limits.locked
-        ? "Protected: changes are limited. Click to unlock"
-        : "Password protected (AES-256)"
-      : "Password protection";
+    // the status bar says when the file is protected (a click opens Password protection)
+    const lockState = $("#lock-state");
+    lockState.hidden = !security.encrypted;
+    lockState.classList.toggle("limited", app.limits.locked);
+    $("#lock-label").textContent = app.limits.locked ? "Protected: changes limited" : "Password protected";
+    lockState.title = app.limits.locked ? "Changes are limited. Click to unlock" : "Password protected (AES-256)";
+  };
+  /** The page number in the status bar (desktop) and under the file name (phone). */
+  const showPageNumber = (page: number) => {
+    $("#page-indicator").textContent = `Page ${page + 1} of ${app.doc.pageCount}`;
+    $("#page-mini").textContent = `Page ${page + 1} of ${app.doc.pageCount}`;
   };
   viewer.onZoom = (zoom) => {
     $("#zoom-level").textContent = Math.round(zoom * 100) + "%";
@@ -2204,7 +2412,7 @@ async function main(): Promise<void> {
     if (app.tool === "crop" && !crop.sel) {
       renderRibbon();
     }
-    $("#page-indicator").textContent = `${page + 1} / ${app.doc.pageCount}`;
+    showPageNumber(page);
   };
   thumbs.onGo = (page) => viewer.scrollToPage(page);
   thumbs.onPageAction = (page, action) => {
@@ -2297,11 +2505,7 @@ async function main(): Promise<void> {
     renderRibbon();
   });
   app.onTool((tool) => {
-    $$(".tool").forEach((button) => {
-      button.classList.toggle("on", button.dataset.tool === tool);
-      button.classList.toggle("locked", button.dataset.tool === tool && app.toolLocked);
-      button.setAttribute("aria-pressed", String(button.dataset.tool === tool));
-    });
+    markRail(tool);
     document.body.dataset.tool = tool;
     if (interact.editor) {
       interact.commitEditor();
@@ -4347,13 +4551,12 @@ async function main(): Promise<void> {
     }
     if (mod && event.key.toLowerCase() === "f") {
       event.preventDefault();
-      searchInput.focus();
-      searchInput.select();
+      openSearch();
       return;
     }
     if (mod && event.key.toLowerCase() === "h") {
       event.preventDefault();
-      toggleReplacePanel(true);
+      openSearch(true);
       return;
     }
     if (mod && event.key.toLowerCase() === "o") {

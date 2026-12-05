@@ -10,6 +10,17 @@ export interface ChangelogEntry {
 /** Release history shown by the version button, newest first. */
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "2.61.0",
+    date: "2026-12-05",
+    notes: [
+      "New look for the top bar: File, Document, Pages and Tools menus replace the row of small icons, zoom moved to the status bar, and the comments button shows how many there are.",
+      "The tool column has a name under every tool. Highlight, Underline and Strikeout are one Mark up tool, and Line, Rectangle and Ellipse one Shapes tool: switch between them in the tool options (H, U, K, L, R and O still work).",
+      "On a phone: a bottom bar with Pages, Select, Text, Mark up, Draw and All tools; menus open as sheets from the bottom of the screen with rows easy to tap; the tool options float just above your thumb; and the search field opens from the magnifier.",
+      "Easier to read: hints and other secondary text are lighter, and the orange buttons are a deeper orange so their white text stands out.",
+      "Fixed: lifting the finger of the long press that opened a menu can no longer pick the entry that appeared under it, and a menu closed straight after opening no longer makes its button ignore the next press.",
+    ],
+  },
+  {
     version: "2.60.2",
     date: "2026-12-03",
     notes: ["Fixed: after moving text with the editor’s grip, part of it could look cut off for a moment once you tapped elsewhere (the cover hiding its old place stayed on a timer). The cover now goes in the same step as the page is redrawn."],
@@ -809,6 +820,6 @@ const CHANGELOG: ChangelogEntry[] = [
   },
 ];
 /** Current app version (matches the newest CHANGELOG entry). */
-const VERSION = "2.60.2";
+const VERSION = "2.61.0";
 
 export { CHANGELOG, VERSION };

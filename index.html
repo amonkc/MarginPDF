@@ -22,35 +22,30 @@
 <noscript><p>Margin is a free PDF editor that runs in your browser. It needs JavaScript. <a href="/about/">About Margin</a></p></noscript>
 <div id="app">
   <header class="bar">
+    <button class="iconbtn" id="btn-more" type="button" title="More" aria-label="More" aria-haspopup="menu"><span class="ic" data-i="menu"></span></button>
     <div class="brand"><span class="mark">Margin<b>.</b></span></div>
-    <div class="file"><span id="file-name" class="fname">Loading…</span><span id="dirty" class="dirty" hidden title="Unsaved changes">Edited</span></div>
-    <div class="bar-group">
-      <button class="iconbtn" id="btn-open" type="button" title="Open a PDF or images (Ctrl+O)" aria-label="Open a PDF or images"><span class="ic" data-i="open"></span></button>
-      <button class="iconbtn" id="btn-print" type="button" title="Print (Ctrl+P)" aria-label="Print"><span class="ic" data-i="print"></span></button>
-      <button class="iconbtn" id="btn-hf" type="button" title="Header &amp; footer, page numbers" aria-label="Header and footer"><span class="ic" data-i="hf"></span></button>
-      <button class="iconbtn" id="btn-wm" type="button" title="Watermark &amp; background" aria-label="Watermark and background"><span class="ic" data-i="watermark"></span></button>
-      <button class="iconbtn" id="btn-protect" type="button" title="Password protection" aria-label="Password protection"><span class="ic" data-i="lock"></span></button>
-      <button class="iconbtn" id="btn-flatten" type="button" title="Flatten comments and form fields" aria-label="Flatten"><span class="ic" data-i="flatten"></span></button>
-      <button class="iconbtn" id="btn-merge" type="button" title="Insert pages from other PDFs or images" aria-label="Insert pages from other PDFs or images"><span class="ic" data-i="merge"></span></button>
-      <button class="iconbtn" id="btn-more" type="button" title="More tools" aria-label="More tools" aria-haspopup="menu"><span class="ic" data-i="more"></span></button>
-    </div>
-    <div class="bar-group">
+    <div class="file"><span id="file-name" class="fname">Loading…</span><span id="dirty" class="dirty" hidden title="Unsaved changes">Edited</span><span id="page-mini" class="page-mini"></span></div>
+    <nav class="menubar" aria-label="Menus">
+      <button class="menubtn" type="button" data-menu="File" aria-haspopup="menu">File</button>
+      <button class="menubtn" type="button" data-menu="Document" aria-haspopup="menu">Document</button>
+      <button class="menubtn" type="button" data-menu="Pages" aria-haspopup="menu">Pages</button>
+      <button class="menubtn" type="button" data-menu="Tools" aria-haspopup="menu">Tools</button>
+    </nav>
+    <div class="bar-spacer"></div>
+    <div class="bar-group undo-group">
       <button class="iconbtn" id="btn-undo" type="button" aria-label="Undo" disabled><span class="ic" data-i="undo"></span></button>
       <button class="iconbtn" id="btn-redo" type="button" aria-label="Redo" disabled><span class="ic" data-i="redo"></span></button>
     </div>
-    <div class="bar-group zoom">
-      <button class="iconbtn" id="btn-zoomout" type="button" title="Zoom out" aria-label="Zoom out"><span class="ic" data-i="zoomout"></span></button>
-      <button id="zoom-level" class="zoom-level" type="button" title="Zoom" aria-label="Zoom" aria-haspopup="menu">100%</button>
-      <button class="iconbtn" id="btn-zoomin" type="button" title="Zoom in" aria-label="Zoom in"><span class="ic" data-i="zoomin"></span></button>
-      <button class="iconbtn" id="btn-fit" type="button" title="Fit width (Ctrl+0)" aria-label="Fit width"><span class="ic" data-i="fit"></span></button>
-    </div>
+    <div class="bar-spacer"></div>
+    <button class="iconbtn" id="btn-find" type="button" title="Find (Ctrl+F)" aria-label="Find in document"><span class="ic" data-i="search"></span></button>
     <div class="search" role="search">
       <span class="ic" data-i="search"></span>
       <input id="search-input" type="search" placeholder="Search" aria-label="Search the document" autocomplete="off" />
       <span id="search-count" class="search-count" aria-live="polite"></span>
       <button class="iconbtn small" id="search-prev" type="button" aria-label="Previous match"><span class="ic" data-i="up"></span></button>
       <button class="iconbtn small" id="search-next" type="button" aria-label="Next match"><span class="ic" data-i="down"></span></button>
-      <button class="iconbtn small" id="btn-replace" type="button" title="Find &amp; replace (Ctrl+H)" aria-label="Find and replace" aria-expanded="false"><span class="ic" data-i="replace"></span></button>
+      <button class="iconbtn small" id="btn-replace" type="button" title="Find and replace (Ctrl+H)" aria-label="Find and replace" aria-expanded="false"><span class="ic" data-i="replace"></span></button>
+      <button class="iconbtn small" id="search-close" type="button" aria-label="Close search"><span class="ic" data-i="close"></span></button>
       <div id="replace-panel" class="replace-panel" hidden>
         <div class="replace-row">
           <input id="replace-input" type="text" placeholder="Replace with" aria-label="Replace with" autocomplete="off" />
@@ -69,8 +64,8 @@
     </div>
     <div class="bar-group end">
       <button class="iconbtn" id="btn-pages" type="button" aria-label="Show pages"><span class="ic" data-i="pages"></span></button>
-      <button class="iconbtn" id="btn-comments" type="button" aria-label="Show comments"><span class="ic" data-i="comments"></span></button>
-      <button class="btn primary" id="btn-save" type="button" title="Save a copy (Ctrl+S)"><span class="ic" data-i="save"></span><span class="save-label">Save PDF</span></button>
+      <button class="iconbtn" id="btn-comments" type="button" aria-label="Show comments"><span class="ic" data-i="comments"></span><span class="count" id="comment-count"></span></button>
+      <button class="btn primary" id="btn-save" type="button" title="Save a copy (Ctrl+S)"><span class="ic" data-i="save"></span><span class="save-label">Save PDF</span><span class="save-short">Save</span></button>
     </div>
   </header>
   <div id="ribbon" class="ribbon" aria-label="Tool options"></div>
@@ -80,7 +75,20 @@
     <section id="viewer" class="viewer" aria-label="Document"></section>
     <aside id="comments" class="side comments" aria-label="Comments"></aside>
   </div>
-  <div class="statusbar"><span id="page-indicator" class="mono">– / –</span><span class="status-hint">Edits happen in your browser. Files are not uploaded.</span><button class="version" id="btn-version" type="button" title="What's new">v–</button><a class="iconbtn small gh" id="link-github" href="https://github.com/amonkc/MarginPDF" target="_blank" rel="noopener" title="Source code on GitHub" aria-label="Source code on GitHub"><span class="ic" data-i="github"></span></a></div>
+  <div class="statusbar">
+    <span id="page-indicator">– / –</span>
+    <button class="lock-state" id="lock-state" type="button" hidden><span class="ic" data-i="lock"></span><span id="lock-label">Password protected</span></button>
+    <span class="status-hint"><span class="ic" data-i="lock"></span>Edits stay in your browser. Nothing is uploaded.</span>
+    <span class="bar-spacer"></span>
+    <div class="zoom">
+      <button class="iconbtn small" id="btn-zoomout" type="button" title="Zoom out (Ctrl+−)" aria-label="Zoom out"><span class="ic" data-i="zoomout"></span></button>
+      <button id="zoom-level" class="zoom-level" type="button" title="Zoom" aria-label="Zoom" aria-haspopup="menu">100%</button>
+      <button class="iconbtn small" id="btn-zoomin" type="button" title="Zoom in (Ctrl++)" aria-label="Zoom in"><span class="ic" data-i="zoomin"></span></button>
+      <button class="fitbtn" id="btn-fit" type="button" title="Fit width (Ctrl+0)" aria-label="Fit width">Fit width</button>
+    </div>
+    <span class="status-sep"></span>
+    <button class="version" id="btn-version" type="button" title="What's new">v–</button><a class="iconbtn small gh" id="link-github" href="https://github.com/amonkc/MarginPDF" target="_blank" rel="noopener" title="Source code on GitHub" aria-label="Source code on GitHub"><span class="ic" data-i="github"></span></a>
+  </div>
   <div id="boot" class="boot"><div class="boot-card"><span class="mark">Margin<b>.</b></span><p id="boot-status">Loading…</p><span class="mono boot-version" id="boot-version"></span><div class="boot-bar"><i></i></div></div></div>
 </div>
 <div id="modal-host" class="modal-host" hidden></div>

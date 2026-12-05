@@ -21,6 +21,8 @@ class CommentsPanel {
   app: App;
   list: HTMLElement;
   count: HTMLElement;
+  /** Told the number of comments whenever the list is rebuilt (the phone's ☰ sheet and the bar's badge show it). */
+  onCount?: (count: number) => void;
   onGo: (page: number, annot: AnnotInfo) => void = () => {
   };
   cache: CommentEntry[] = [];
@@ -66,6 +68,7 @@ class CommentsPanel {
     }
     this.cache = this.perPage.flat();
     this.count.textContent = String(this.cache.length);
+    this.onCount?.(this.cache.length);
     this.list.replaceChildren();
     if (!this.cache.length) {
       this.list.append(h("div", { class: "empty-note" }, h("p", { text: "No comments yet." }), h("p", { class: "hint", text: "Highlights, notes, drawings and shapes you add appear here, ready to reply to or edit." })));

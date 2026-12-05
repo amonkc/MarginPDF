@@ -24,6 +24,18 @@ const M = (f, a) => page.evaluate(f, a);
 const annots = (i = 0) => M((i) => window.__margin.app.doc.annots(i).map((a) => [a.subtype, Math.round(a.rect.l), Math.round(a.rect.b), a.color && a.color.slice(0, 3).join(',')]), i);
 const menu = async () => { await page.waitForSelector('.ctxmenu'); const t = await page.locator('.ctxmenu .ctx-label, .ctxmenu .ctx-head').allInnerTexts(); return t.join(' | '); };
 const closeMenu = async () => { await page.keyboard.press('Escape'); await page.waitForTimeout(150); };
+// picks a command from the top bar's menus (desktop: whichever of File, Document, Pages, Tools has it) or the ☰ sheet (phone)
+const menuPick = async (p, item, tap = false) => {
+  const act = (loc) => (tap ? loc.tap() : loc.click());
+  const entry = () => p.locator('.ctxmenu .ctx-item, .ctxmenu .ctx-tile').filter({ hasText: item }).first();
+  if (await p.locator('#btn-more').isVisible()) { await act(p.locator('#btn-more')); await p.waitForSelector('.ctxmenu'); return act(entry()); }
+  for (const name of ['File', 'Document', 'Pages', 'Tools']) {
+    await act(p.locator(`.menubtn[data-menu=${name}]`)); await p.waitForSelector('.ctxmenu', { timeout: 5000 });
+    if (await p.locator('.ctxmenu .ctx-item').filter({ hasText: item }).count()) return act(entry());
+    await p.keyboard.press('Escape'); await p.waitForTimeout(100);
+  }
+  throw new Error('no menu has ' + item);
+};
 const pg = async (i = 0) => page.locator(`.page[data-index="${i}"]`).boundingBox();
 const centerOf = (k) => M((k) => { const { app, viewer } = window.__margin; const a = app.doc.annots(0).find((x) => x.index === k); const pv = viewer.views[0]; const bx = pv.tf.box(a.rect); const r = pv.ov.getBoundingClientRect(); return { x: r.x + bx.x + bx.w / 2, y: r.y + bx.y + bx.h / 2 }; }, k);
 
@@ -124,9 +136,8 @@ await page.keyboard.press('Control+z'); await page.waitForTimeout(600); await pa
 log('undo pages', await M(() => { const d = window.__margin.app.doc; return [d.pageCount, Object.values(d.pageSize(0)).map(Math.round)]; }));
 
 // G. dialogs and panels from the More menu
-for (const item of ['Print…', 'Export pages as images…', 'Compress…', 'Password protection…', 'Watermark & background…', 'Header & footer…', 'Flatten…', 'Extract or split pages…', 'Check spelling…']) {
-  await page.locator('#btn-more').click(); await page.waitForSelector('.ctxmenu');
-  await page.locator('.ctxmenu .ctx-item', { hasText: item }).first().click(); await page.waitForTimeout(700);
+for (const item of ['Print…', 'Export pages as images…', 'Compress…', 'Password protection…', 'Watermark and background…', 'Header and footer…', 'Flatten…', 'Extract or split pages…', 'Check spelling…']) {
+  await menuPick(page, item); await page.waitForTimeout(700);
   const t = await M(() => document.querySelector('.modal h2')?.textContent || (document.querySelector('.spell-panel:not([hidden]) h2')?.textContent ?? 'none'));
   log('dialog ' + item, t);
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);
@@ -176,8 +187,7 @@ log('text box border default', await M(async () => {
   const back = d.readFreeText(0, k); const st = d.annotStyle(0, k);
   return [back && back.style.borderWidth, st && st.width];
 }).catch((e) => 'error: ' + e.message));
-await page.locator('#btn-more').click(); await page.waitForSelector('.ctxmenu');
-await page.locator('.ctxmenu .ctx-item', { hasText: 'Print…' }).first().click(); await page.waitForSelector('.modal');
+await menuPick(page, 'Print…'); await page.waitForSelector('.modal');
 await page.locator('.modal input[name=pr-pages][value=range]').check(); await page.locator('#print-range').fill('');
 await page.locator('.modal .btn.primary').click(); await page.waitForTimeout(500);
 log('print empty range message', await page.locator('#toast').innerText());
@@ -253,16 +263,18 @@ for (const w of [400, 700, 882, 960, 1024, 1100, 1280]) {
 }
 log('page fits the screen at every width', fits);
 
-// O. the More (⋯) button toggles its menu: click opens, click again closes, again opens (mouse and touch)
+// O. a menu button toggles its menu: click opens, click again closes, again opens (the File menu with a mouse; the
+// phone's ☰ sheet with a finger, where the second tap lands on the dimmed page over the button)
 const toggles = [];
 for (const touch of [false, true]) {
   const c = await b.newContext({ viewport: { width: touch ? 700 : 1280, height: 800 }, isMobile: touch, hasTouch: touch }); const pg = await c.newPage();
   await pg.goto(url); await pg.waitForSelector('#boot', { state: 'detached', timeout: 90000 }); await pg.waitForTimeout(300);
-  const press = () => (touch ? pg.locator('#btn-more').tap() : pg.locator('#btn-more').click()).then(() => pg.waitForTimeout(300));
-  for (let i = 0; i < 3; i++) { await press(); toggles.push((await pg.locator('.ctxmenu').count()) + ':' + await pg.locator('#btn-more').getAttribute('aria-expanded')); }
+  const button = touch ? '#btn-more' : '.menubtn[data-menu=File]';
+  const press = async () => { if (touch) { const r = await pg.locator(button).boundingBox(); await pg.touchscreen.tap(r.x + r.width / 2, r.y + r.height / 2); } else await pg.locator(button).click(); await pg.waitForTimeout(300); };
+  for (let i = 0; i < 3; i++) { await press(); toggles.push((await pg.locator('.ctxmenu').count()) + ':' + await pg.locator(button).getAttribute('aria-expanded')); }
   await c.close();
 }
-log('more button toggles its menu', toggles);
+log('menu button toggles its menu', toggles);
 
 // P. zoom: two-finger pinch on a touch screen, and the zoom menu on the percentage
 {
@@ -304,7 +316,7 @@ log('more button toggles its menu', toggles);
   await c.close();
 }
 
-// Q. pages and comments panels: toggle buttons at every width, Ctrl+Alt+P / C, remembered where docked
+// Q. pages and comments panels: toggle buttons at every width (on a phone Pages is on the bottom bar), Ctrl+Alt+P / C, remembered where docked
 {
   const c = await b.newContext({ viewport: { width: 1440, height: 900 } }); const pg = await c.newPage();
   await pg.goto(url); await pg.waitForSelector('#boot', { state: 'detached', timeout: 90000 }); await pg.waitForTimeout(400);
@@ -321,7 +333,7 @@ log('more button toggles its menu', toggles);
   await pg.locator('#btn-comments').click(); await pg.waitForTimeout(400); steps.push(['1000 px comments', await look()]);
   await pg.locator('#btn-comments').click(); await pg.waitForTimeout(400);
   await pg.setViewportSize({ width: 700, height: 800 }); await pg.waitForTimeout(400); steps.push(['700 px', await look()]);
-  await pg.locator('#btn-pages').click(); await pg.waitForTimeout(400); steps.push(['700 px pages', await look()]);
+  await pg.locator('.rail-pages').click(); await pg.waitForTimeout(400); steps.push(['700 px pages', await look()]);
   for (const [name, v] of steps) log('panels ' + name, v.slice(0, 4).concat(v[4] > 0 ? [] : ['no viewer']));
   log('panels: viewer widens when both hidden', steps[2][1][4] > steps[0][1][4] + 400);
   await c.close();
@@ -348,7 +360,7 @@ log('more button toggles its menu', toggles);
   await c.close();
   const t = await b.newContext({ ...devices['Pixel 7'] }); const tp = await t.newPage();
   await tp.goto(url); await tp.waitForSelector('#boot', { state: 'detached', timeout: 90000 }); await tp.waitForTimeout(400);
-  await tp.locator('#btn-pages').tap(); await tp.waitForTimeout(400);
+  await tp.locator('.rail-pages').tap(); await tp.waitForTimeout(400);
   const vis = (i) => tp.locator('.thumb').nth(i).locator('.tactions').evaluate((e) => getComputedStyle(e).opacity === '1');
   const before = [await vis(0), await vis(1)]; await tp.locator('.thumb').nth(1).tap(); await tp.waitForTimeout(300);
   log('page buttons on touch: only on the selected page', [before, [await vis(0), await vis(1)]]);
@@ -427,7 +439,7 @@ log('more button toggles its menu', toggles);
     for (let i = 0; i < 14; i++) x.fillText('Line ' + (i + 1) + ' of the scanned document text', -360, -330 + i * 56); x.restore();
     return Array.from(new Uint8Array(await (await cv.convertToBlob({ type: 'image/jpeg', quality: 0.9 })).arrayBuffer()));
   });
-  await pg.locator('#btn-more').tap(); await pg.locator('.ctxmenu .ctx-item', { hasText: 'Scan with camera' }).tap(); await pg.waitForSelector('.scan');
+  await menuPick(pg, 'Scan', true); await pg.waitForSelector('.scan');
   const finishHidden = await pg.locator('#scan-finish').isHidden();
   const [chooser] = await Promise.all([pg.waitForEvent('filechooser'), pg.locator('#scan-choose').tap()]);
   await chooser.setFiles({ name: 'photo.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(photo) }); await pg.waitForSelector('.scan-edit:not([hidden])'); await pg.waitForTimeout(300);
@@ -454,7 +466,7 @@ log('more button toggles its menu', toggles);
     return Array.from(new Uint8Array(await (await cv.convertToBlob({ type: 'image/png' })).arrayBuffer()));
   });
   await pg.locator('#file-open').setInputFiles([{ name: 'scan.png', mimeType: 'image/png', buffer: Buffer.from(img) }]); await pg.waitForSelector('.modal'); await pg.locator('.modal .btn.primary').click(); await pg.waitForTimeout(1200);
-  await pg.locator('#btn-more').click(); await pg.locator('.ctxmenu .ctx-item', { hasText: 'Recognise text' }).click(); await pg.waitForSelector('.modal');
+  await menuPick(pg, 'Recognise text'); await pg.waitForSelector('.modal');
   await pg.locator('.modal .ocr-langs input').evaluateAll((els) => els.forEach((e) => (e.checked = ['eng', 'tha'].includes(e.value))));
   await pg.locator('.modal .btn.primary').click();
   await pg.waitForFunction(() => /^Recognised|^No text|failed/.test(document.querySelector('#toast')?.textContent || ''), null, { timeout: 180000 });
@@ -462,7 +474,7 @@ log('more button toggles its menu', toggles);
   const quick = await pg.evaluate(() => window.__margin.app.doc.search('quick')[0].rects[0]);
   log('ocr', [(await pg.locator('#toast').innerText()).replace(/\d+ lines?/, 'N lines'), ...found, quick.l > 75 && quick.l < 95]);
   // running it again with "skip pages that already have text" finds nothing to do
-  await pg.locator('#btn-more').click(); await pg.locator('.ctxmenu .ctx-item', { hasText: 'Recognise text' }).click(); await pg.waitForSelector('.modal'); await pg.locator('.modal .btn.primary').click(); await pg.waitForTimeout(500);
+  await menuPick(pg, 'Recognise text'); await pg.waitForSelector('.modal'); await pg.locator('.modal .btn.primary').click(); await pg.waitForTimeout(500);
   log('ocr again skips pages with text', (await pg.locator('#toast').innerText()).startsWith('Those pages already have text'));
   await c.close();
 }
@@ -529,8 +541,7 @@ log('more button toggles its menu', toggles);
   const jpg = Buffer.from(await make('image/jpeg', '#c0392b')), png = Buffer.from(await make('image/png', '#2471a3'));
   await pg.locator('#file-open').setInputFiles([{ name: 'a.jpg', mimeType: 'image/jpeg', buffer: jpg }, { name: 'b.png', mimeType: 'image/png', buffer: png }, { name: 'c.jpg', mimeType: 'image/jpeg', buffer: jpg }]);
   await pg.waitForSelector('.modal'); await pg.locator('.modal .btn.primary').click(); await pg.waitForTimeout(1500);
-  await pg.locator('#btn-more').click();
-  const [download] = await Promise.all([pg.waitForEvent('download'), pg.locator('.ctxmenu .ctx-item', { hasText: 'Save all images' }).click()]);
+  const [download] = await Promise.all([pg.waitForEvent('download'), menuPick(pg, 'Save all images')]);
   const zip = await (await download.createReadStream()).toArray().then((chunks) => Buffer.concat(chunks));
   // names from the ZIP's central directory
   const names = []; for (let i = 0; i + 46 < zip.length; i++) if (zip.readUInt32LE(i) === 0x02014b50) { const n = zip.readUInt16LE(i + 28); names.push(zip.subarray(i + 46, i + 46 + n).toString()); }
@@ -582,7 +593,7 @@ log('more button toggles its menu', toggles);
   return n;
 });
   await pg.waitForTimeout(500);
-  await pg.locator('#btn-more').click(); await pg.locator('.ctxmenu .ctx-item', { hasText: 'Detect form fields' }).click(); await pg.waitForSelector('.modal');
+  await menuPick(pg, 'Detect form fields'); await pg.waitForSelector('.modal');
   const dialog = (await pg.locator('.modal p').first().innerText());
   await pg.locator('.modal .btn.primary').click(); await pg.waitForTimeout(800);
   const fields = await pg.evaluate((n) => window.__margin.app.doc.fields(n).map((f) => f.name + ':' + f.type).sort().join(', '), n);
@@ -597,7 +608,7 @@ log('more button toggles its menu', toggles);
   pg.on('pageerror', (e) => errors.push('save as text: ' + e.message));
   await pg.goto(url); await pg.waitForSelector('#boot', { state: 'detached', timeout: 90000 }); await pg.waitForTimeout(300);
   const save = async (format) => {
-    await pg.locator('#btn-more').click(); await pg.locator('.ctxmenu .ctx-item', { hasText: 'Save as Markdown' }).click(); await pg.waitForSelector('.modal');
+    await menuPick(pg, 'Save as Markdown'); await pg.waitForSelector('.modal');
     await pg.locator(`.modal input[value=${format}]`).check();
     const [d] = await Promise.all([pg.waitForEvent('download'), pg.locator('.modal .btn.primary').click()]);
     return [d.suggestedFilename(), Buffer.concat(await (await d.createReadStream()).toArray()).toString('utf8')];
@@ -657,7 +668,7 @@ log('more button toggles its menu', toggles);
   for (const key of ['r', 'o', 'l']) { await pg.keyboard.press(key); await drag(400, 150, 80, 50); out.push(key + ':' + await state()); }
   await pg.keyboard.press('b'); await drag(380, 250, 150, 40); await pg.keyboard.type('Box'); await pg.mouse.click(g.x + 20, g.y + 20); await pg.waitForTimeout(900); out.push('b:' + await state());
   await pg.keyboard.press('d'); await drag(400, 350, 80, 30); out.push('d:' + await state());
-  await pg.locator('#rail .tool[data-tool=rect]').dblclick(); await pg.waitForTimeout(200);
+  await pg.keyboard.press('r'); await pg.locator('#rail .tool[data-group=shapes]').dblclick(); await pg.waitForTimeout(200);
   const n = await pg.evaluate(() => window.__margin.app.doc.annots(0).length);
   await drag(100, 150, 60, 40); await drag(100, 220, 60, 40);
   out.push('kept on:' + await state() + '|' + (await pg.evaluate(() => window.__margin.app.doc.annots(0).length) - n) + '|' + await pg.locator('#rail .tool.locked').count());
@@ -1178,9 +1189,16 @@ log('more button toggles its menu', toggles);
         // missing: the other column's controls are not offered here
         const other = row[3 - column], names = other.includes(':') ? other.slice(other.indexOf(':') + 1).split(',').map((s) => s.replace(/\(.*?\)/g, '').trim()) : [];
         ok = names.length ? !(await shown(names)).some(Boolean) : true;
-      } else if (where === 'bar') {
-        if (/once a search has matches/.test(rest)) { await P.fill('#search-input', 'Margin'); await P.press('#search-input', 'Enter'); await P.waitForTimeout(400); }
+      } else if (['File', 'Document', 'Pages', 'Tools'].includes(where)) {
+        // a menu in the top bar
+        await E((m) => document.querySelector(`.menubtn[data-menu=${m}]`).click(), where); await P.waitForTimeout(300);
+        ok = (await shown([rest.replace(/…$/, '')])).every(Boolean);
+        await P.keyboard.press('Escape'); await P.waitForTimeout(150);
+      } else if (where === 'bar' || where === 'status') {
+        const searching = /once a search has matches/.test(rest);
+        if (searching) { await E(() => document.querySelector('#btn-find')?.click()); await P.fill('#search-input', 'Margin'); await P.press('#search-input', 'Enter'); await P.waitForTimeout(400); }
         ok = rest === 'search box' ? await E(() => { const i = document.querySelector('.search input, .search'); return !!i && i.getBoundingClientRect().width > 0; }) : (await shown(rest.split(',').map((s) => s.replace(/\(.*?\)/g, '').trim()))).every(Boolean);
+        if (searching && phone) { await E(() => document.querySelector('#search-close').click()); await P.waitForTimeout(200); }
       } else if (where === 'more') {
         await E(() => document.querySelector('#btn-more').click()); await P.waitForTimeout(300);
         ok = (await shown([rest.replace(/…$/, '')])).every(Boolean);
@@ -1190,7 +1208,21 @@ log('more button toggles its menu', toggles);
         if (phone && was !== 'true') { await E(() => document.querySelector('#btn-pages').click()); await P.waitForTimeout(500); }
         ok = rest === 'drag a thumbnail' ? await E(() => document.querySelectorAll('#thumbs .thumb').length > 0) : (await shown(rest.split(',').map((s) => s.trim()))).every(Boolean);
         if (phone && was !== 'true') { await E(() => document.querySelector('#btn-pages').click()); await P.waitForTimeout(400); }
-      } else if (where === 'rail') ok = await E(() => document.querySelectorAll('.rail .tool, [data-tool]').length >= 18);
+      } else if (where === 'rail' && rest === 'All tools') {
+        // the sheet of every tool
+        await E(() => document.querySelector('.rail-all').click()); await P.waitForTimeout(300);
+        ok = await E(() => new Set([...document.querySelectorAll('.ctxmenu [data-tool]')].map((t) => t.dataset.tool)).size === 18);
+        await P.keyboard.press('Escape'); await P.waitForTimeout(150);
+      } else if (where === 'rail' && rest) ok = (await shown(rest.split(',').map((s) => s.trim()))).every(Boolean);
+      else if (where === 'rail') {
+        // 14 buttons; Mark up and Shapes switch between their tools in the tool options: 18 tools in all
+        ok = await E(async () => {
+          const { app } = window.__margin, buttons = [...document.querySelectorAll('#rail .tool')].filter((t) => t.getBoundingClientRect().width > 0), tools = new Set();
+          for (const button of buttons) { tools.add(button.dataset.tool); if (!button.dataset.group) continue; button.click(); await new Promise((r) => setTimeout(r, 30)); for (const seg of document.querySelectorAll('#ribbon .seg-btn')) tools.add(seg.dataset.tool); }
+          app.setTool('select');
+          return buttons.length === 14 && tools.size === 18;
+        });
+      }
       else ok = ['pinch', 'automatic'].includes(cell);
       results.push(row[0] + (ok ? '' : ' ✗'));
     }
